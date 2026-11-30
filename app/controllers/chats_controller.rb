@@ -1,4 +1,5 @@
 class ChatsController < ApplicationController
+  include RequiresAssistant
   include ActionView::RecordIdentifier
   include RequiresAiConsent
 

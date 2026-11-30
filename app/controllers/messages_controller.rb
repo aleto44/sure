@@ -1,4 +1,5 @@
 class MessagesController < ApplicationController
+  include RequiresAssistant
   include RequiresAiConsent
   include FeatureGuardable
 

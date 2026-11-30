@@ -1,4 +1,5 @@
 class Settings::AiPromptsController < ApplicationController
+  include RequiresAssistant
   layout "settings"
 
   before_action :require_admin!

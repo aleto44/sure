@@ -1,4 +1,5 @@
 class ChatReservationsController < ApplicationController
+  include RequiresAssistant
   include FeatureGuardable
 
   guard_feature unless: -> { Current.user.ai_enabled? }

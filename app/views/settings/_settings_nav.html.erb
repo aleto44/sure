@@ -28,9 +28,9 @@ nav_sections = [
     Current.user&.admin? ? {
       header: t(".advanced_section_title"),
       items: [
-        { label: t(".ai_prompts_label"), path: settings_ai_prompts_path, icon: "bot" },
+        { label: t(".ai_prompts_label"), path: settings_ai_prompts_path, icon: "bot", if: Current.family.assistant_enabled? },
         { label: t(".classifier_label"), path: settings_classifier_path, icon: "sliders-horizontal" },
-        { label: t(".llm_usage_label"), path: settings_llm_usage_path, icon: "activity" },
+        { label: t(".llm_usage_label"), path: settings_llm_usage_path, icon: "activity", if: Current.family.assistant_enabled? },
         { label: t(".api_keys_label"), path: settings_api_keys_path, icon: "key" },
         { label: t(".mcp_label"), path: settings_mcp_path, icon: "plug" },
         { label: t(".debug_label", default: "Debug"), path: settings_debug_path, icon: "bug", if: Current.user&.super_admin? },

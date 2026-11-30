@@ -37,14 +37,21 @@ export default class extends Controller {
   connect() {
     this._install();
     document.addEventListener("turbo:load", this._reinstall);
+    document.addEventListener("pointerdown", this._hideOnOutsidePointer);
     this._setupResizeObserver();
   }
 
   disconnect() {
     this._teardown();
     document.removeEventListener("turbo:load", this._reinstall);
+    document.removeEventListener("pointerdown", this._hideOnOutsidePointer);
     this._resizeObserver?.disconnect();
   }
+
+  // A value shown by a tap or click stays until the next tap elsewhere.
+  _hideOnOutsidePointer = (event) => {
+    if (!this.element.contains(event.target)) this._hideTooltip();
+  };
 
   _reinstall = () => {
     this._teardown();
@@ -398,16 +405,18 @@ export default class extends Controller {
   }
 
   _handleDragSelectEnd(event) {
-    this._hideTooltip();
-
-    if (!event.selection) return;
-
-    const [x0, x1] = event.selection;
+    const [x0, x1] = event.selection || [0, 0];
 
     if (x1 - x0 < this._dragSelectMinPx) {
-      this._d3DragSelectGroup?.call(this._d3DragSelectBrush.move, null);
+      if (event.selection) {
+        this._d3DragSelectGroup?.call(this._d3DragSelectBrush.move, null);
+      }
+      // A click: show the value under the pointer.
+      this._handleDragSelectMove(event);
       return;
     }
+
+    this._hideTooltip();
 
     // Snap to the actual plotted data points (same as the tooltip shown
     // during the drag) rather than the raw continuous pixel-to-time value —
@@ -459,6 +468,22 @@ export default class extends Controller {
   }
 
   _bindTooltipHandlers(selection) {
+    // Touch: tap or slide a finger sideways to read values. pan-y keeps
+    // vertical page scrolling; preventDefault on pointerdown stops the
+    // emulated mouse events, so a tap never starts a drag-select.
+    selection
+      .style("touch-action", "pan-y")
+      .on("pointerdown.touch pointermove.touch", (event) => {
+        if (event.pointerType === "mouse") return;
+        if (event.type === "pointerdown") event.preventDefault();
+
+        const [xPos] = d3.pointer(event, this._d3Group.node());
+        const datum = this._nearestDataPointForPixel(xPos);
+
+        // Above the finger, so it isn't hidden under it.
+        this._renderTooltipAt(datum, event.pageX, event.pageY - 72);
+      });
+
     selection
       .on("mousemove", (event) => {
         const [xPos] = d3.pointer(event);

@@ -1,3 +1,4 @@
+<div class="contents" data-controller="period-picker" data-action="click->period-picker#pick">
 <%= render DS::Menu.new(variant: :button, placement: placement) do |menu| %>
   <% menu.with_button(
        type: "button",
@@ -5,7 +6,8 @@
        aria: { label: t("UI.period_picker.aria_label", period: selected_label) }
      ) do %>
     <span class="whitespace-nowrap"><%= selected_label %></span>
-    <%= helpers.icon("chevron-down", size: "sm") %>
+    <%= helpers.icon("chevron-down", size: "sm", data: { period_picker_target: "chevron" }) %>
+    <%= helpers.icon("loader-circle", size: "sm", class: "hidden animate-spin", data: { period_picker_target: "spinner" }) %>
   <% end %>
 
   <%# Both pickers navigate a Turbo frame — the dashboard's `dashboard_sections`
@@ -40,3 +42,4 @@
        ) %>
   <% end %>
 <% end %>
+</div>

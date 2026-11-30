@@ -81,3 +81,19 @@ if ('serviceWorker' in navigator) {
       });
   });
 }
+
+// Turbo shows its top progress bar for full page visits only. Show it for
+// frame navigations too (period pickers, filters), which otherwise give no
+// sign of loading while the server works.
+{
+  const adapter = () => window.Turbo?.session?.adapter;
+  const isFrame = (event) => event.target?.tagName === "TURBO-FRAME";
+  const finish = (event) => {
+    if (isFrame(event)) adapter()?.formSubmissionFinished?.();
+  };
+  document.addEventListener("turbo:before-fetch-request", (event) => {
+    if (isFrame(event)) adapter()?.formSubmissionStarted?.();
+  });
+  document.addEventListener("turbo:before-fetch-response", finish);
+  document.addEventListener("turbo:fetch-request-error", finish);
+}

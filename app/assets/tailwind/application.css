@@ -265,3 +265,10 @@
     transparent calc(100% - 1rem)
   );
 }
+
+/* A frame being reloaded (period picker, filters) fades until the new content arrives; the short delay keeps fast
+   loads from flickering. */
+turbo-frame[aria-busy="true"]:not([loading="lazy"]) > * {
+  opacity: 0.45;
+  transition: opacity 150ms ease 150ms;
+}
