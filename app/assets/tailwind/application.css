@@ -1,4 +1,7 @@
 @import 'tailwindcss';
+/* Never scan tmp/: in a Docker build .gitignore isn't there, so Tailwind read the bootsnap cache (20,000+ compiled
+   files) as source: ~100 s per build and junk classes in the CSS. */
+@source not "../../../tmp";
 
 @import "./sure-design-system.css";
 

@@ -33,6 +33,10 @@ RUN bundle install \
     && rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git \
     && bundle exec bootsnap precompile --gemfile -j 0
 
+# Keep the gems' bootsnap cache (20,000+ files) out of /rails, in a layer that only changes with the gems, so a
+# code-only deploy doesn't copy and export it again. The final stage puts it back in place.
+RUN mv tmp/cache/bootsnap /bootsnap-gems
+
 # Copy application code
 COPY . .
 
@@ -52,6 +56,7 @@ USER 1000:1000
 
 # Copy built artifacts: gems, application
 COPY --chown=rails:rails --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
+COPY --chown=rails:rails --from=build /bootsnap-gems /rails/tmp/cache/bootsnap
 COPY --chown=rails:rails --from=build /rails /rails
 
 # The commit is stamped last: it changes on every commit, and anything after it can't come from Docker's
