@@ -56,6 +56,7 @@ class Holding::Materializer
 
       # Load existing holdings to check locked status and source priority
       existing_holdings_map = load_existing_holdings_map
+      provider_basis_map = load_latest_provider_basis_map
 
       # Separate holdings into categories based on cost_basis reconciliation.
       # Use two buffers that flush at PERSIST_BATCH_SIZE so peak memory is bounded
@@ -82,10 +83,21 @@ class Holding::Materializer
           next
         end
 
+        # laptop-server: on days after the brokerage's latest report (weekends, or before its prices update),
+        # carry its cost basis forward while the share count is unchanged, instead of a basis calculated from
+        # the trades the provider's history happens to include.
+        incoming_cost_basis = holding.cost_basis
+        incoming_source = "calculated"
+        if (reported = provider_basis_map[holding.security_id]) &&
+            reported.date < holding.date && reported.qty == holding.qty
+          incoming_cost_basis = reported.cost_basis
+          incoming_source = "provider"
+        end
+
         reconciled = Holding::CostBasisReconciler.reconcile(
           existing_holding: existing,
-          incoming_cost_basis: holding.cost_basis,
-          incoming_source: "calculated"
+          incoming_cost_basis: incoming_cost_basis,
+          incoming_source: incoming_source
         )
 
         base_attrs = {
@@ -162,6 +174,14 @@ class Holding::Materializer
       return false if existing.nil? || existing.cost_basis.blank?
 
       existing.cost_basis_source.nil? || existing.cost_basis_source == "calculated"
+    end
+
+    # The latest brokerage-reported holding (with a cost basis) per security.
+    def load_latest_provider_basis_map
+      account.holdings
+        .where(cost_basis_source: "provider").where.not(account_provider_id: nil).where.not(cost_basis: nil)
+        .order(:date)
+        .each_with_object({}) { |h, map| map[h.security_id] = h }
     end
 
     def load_existing_holdings_map
