@@ -32,6 +32,21 @@ sync_hourly:
   queue: "scheduled"
   description: "Syncs provider items that opt-in to hourly syncing"
 
+# laptop-server: investment values during the trading day (SyncInvestmentItemsJob).
+sync_investments_market_hours:
+  cron: "40 9-15 * * 1-5 America/New_York" # 9:40 AM to 3:40 PM NY time, weekdays
+  class: "SyncInvestmentItemsJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Refreshes investment connections' prices hourly while the market is open"
+
+sync_investments_after_close:
+  cron: "20 16 * * 1-5 America/New_York" # 4:20 PM NY time, weekdays: closing prices
+  class: "SyncInvestmentItemsJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Refreshes investment connections' prices after the market closes"
+
 sync_property_valuations:
   cron: "30 1 1 * *" # monthly on the 1st at 1:30 AM
   class: "SyncPropertyValuationsJob"
