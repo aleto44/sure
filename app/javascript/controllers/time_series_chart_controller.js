@@ -468,11 +468,12 @@ export default class extends Controller {
   }
 
   _bindTooltipHandlers(selection) {
-    // Touch: tap or slide a finger sideways to read values. pan-y keeps
-    // vertical page scrolling; preventDefault on pointerdown stops the
-    // emulated mouse events, so a tap never starts a drag-select.
+    // Touch: tap or slide a finger sideways to read values. pan-y (on the
+    // container: browsers ignore touch-action on SVG shapes) keeps vertical
+    // page scrolling; preventDefault on pointerdown stops the emulated mouse
+    // events, so a tap never starts a drag-select.
+    this.element.style.touchAction = "pan-y";
     selection
-      .style("touch-action", "pan-y")
       .on("pointerdown.touch pointermove.touch", (event) => {
         if (event.pointerType === "mouse") return;
         if (event.type === "pointerdown") event.preventDefault();
@@ -520,6 +521,7 @@ export default class extends Controller {
     this._d3Group
       .append("line")
       .attr("class", "guideline text-subdued")
+      .attr("pointer-events", "none")
       .attr("x1", this._d3XScale(datum.date))
       .attr("y1", 0)
       .attr("x2", this._d3XScale(datum.date))
