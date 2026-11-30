@@ -88,6 +88,11 @@ class Period
         family = Current.family
         earliest_activity_date = family&.earliest_activity_date
         start_date = earliest_activity_date ? earliest_activity_date - 1.month : family&.oldest_entry_date
+        # laptop-server: Alex's net worth before his transaction history is recorded as values only (the
+        # "Earlier net worth (Simplifi)" account, back to 2022), and All should show it. Reach back to the oldest
+        # entry of any kind when that's earlier.
+        oldest = family&.oldest_entry_date
+        start_date = oldest if oldest && start_date && oldest < start_date
         # The guard is unchanged: a start of today or later is not a meaningful
         # "All Time" range, so it degrades to the historical 5-year range.
         start_date = 5.years.ago.to_date unless start_date && start_date < Date.current
