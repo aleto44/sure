@@ -19,6 +19,10 @@
   precedence for the Home Screen icon, so in practice those are what ship.
   iOS reserves no safe area and composites transparency onto black, so they
   must stay opaque and self-padded.
+
+  laptop-server: plain "standalone" (no display_override): Android picked "minimal-ui" from that list, which keeps a
+  browser bar (title, address, menu) at the top of the installed app. Colours are Sure's dark theme (#0B0B0B), what
+  Alex uses: the phone paints its status and navigation bars from them, and the light #F9F9F9 made them white.
 %>
 {
   "name": "<%= j product_name %>",
@@ -43,10 +47,9 @@
   ],
   "start_url": "/",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "minimal-ui"],
   "scope": "/",
   "orientation": "any",
   "description": "<%= j product_name %> is your personal finance assistant.",
-  "theme_color": "#F9F9F9",
-  "background_color": "#F9F9F9"
+  "theme_color": "#0B0B0B",
+  "background_color": "#0B0B0B"
 }
