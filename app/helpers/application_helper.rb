@@ -5,6 +5,15 @@ module ApplicationHelper
     Rails.configuration.x.product_name
   end
 
+  # A public/ icon's path with a version from the file's modification time, so browsers and installed
+  # apps fetch a replaced icon (icons are served without cache headers and are otherwise kept indefinitely).
+  def public_icon_path(name)
+    version = File.mtime(Rails.public_path.join(name)).to_i
+    "/#{name}?v=#{version}"
+  rescue SystemCallError
+    "/#{name}"
+  end
+
   def brand_name
     Rails.configuration.x.brand_name
   end
