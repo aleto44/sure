@@ -60,7 +60,7 @@ class Holding::CostBasisReconcilerTest < ActiveSupport::TestCase
     assert_equal "manual", result[:cost_basis_source]
   end
 
-  test "calculated overwrites provider" do
+  test "calculated does not overwrite provider" do
     holding = @account.holdings.create!(
       security: @security,
       date: Date.current,
@@ -79,12 +79,12 @@ class Holding::CostBasisReconcilerTest < ActiveSupport::TestCase
       incoming_source: "calculated"
     )
 
-    assert result[:should_update]
-    assert_equal BigDecimal("175"), result[:cost_basis]
-    assert_equal "calculated", result[:cost_basis_source]
+    assert_not result[:should_update]
+    assert_equal BigDecimal("150"), result[:cost_basis]
+    assert_equal "provider", result[:cost_basis_source]
   end
 
-  test "provider does not overwrite calculated" do
+  test "provider overwrites calculated" do
     holding = @account.holdings.create!(
       security: @security,
       date: Date.current,
@@ -103,9 +103,9 @@ class Holding::CostBasisReconcilerTest < ActiveSupport::TestCase
       incoming_source: "provider"
     )
 
-    assert_not result[:should_update]
-    assert_equal BigDecimal("175"), result[:cost_basis]
-    assert_equal "calculated", result[:cost_basis_source]
+    assert result[:should_update]
+    assert_equal BigDecimal("150"), result[:cost_basis]
+    assert_equal "provider", result[:cost_basis_source]
   end
 
   test "provider does not overwrite manual" do
@@ -163,7 +163,7 @@ class Holding::CostBasisReconcilerTest < ActiveSupport::TestCase
       incoming_source: "calculated"
     )
 
-    # Even though calculated > provider, nil incoming shouldn't overwrite existing value
+    # Even though provider > calculated, nil incoming shouldn't overwrite existing value
     assert_not result[:should_update]
     assert_equal BigDecimal("175"), result[:cost_basis]
     assert_equal "provider", result[:cost_basis_source]

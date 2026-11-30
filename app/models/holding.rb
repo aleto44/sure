@@ -4,10 +4,13 @@ class Holding < ApplicationRecord
   monetize :amount
 
   # Cost basis source priority (higher = takes precedence)
+  # laptop-server: the brokerage's reported basis outranks one calculated from trades. Trades only reach back as
+  # far as the provider's history (two years for Plaid), so a calculated basis misses older lots, while the
+  # brokerage reports the real one. A manual basis still wins over both.
   COST_BASIS_SOURCE_PRIORITY = {
     nil => 0,
-    "provider" => 1,
-    "calculated" => 2,
+    "calculated" => 1,
+    "provider" => 2,
     "manual" => 3
   }.freeze
 
