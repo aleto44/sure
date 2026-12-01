@@ -57,6 +57,7 @@ module AccountsHelper
 
     [
       family.build_cache_key("account_sidebar_tabs_v5", invalidate_on_data_updates: true),
+      Sure.commit_sha, # skip_digest: a deploy that changes the template must not serve the old copy
       Current.user&.id,
       shares_version,
       active_tab,
