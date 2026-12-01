@@ -74,6 +74,8 @@ module SidekiqSibling
         Array(Sidekiq.instance_variable_get(:@config_blocks)).each { |block| block.call(cli.config) }
         # boot_app: the app is already loaded. warmup: false, since compacting here would copy the shared memory.
         cli.run(boot_app: false, warmup: false)
+      rescue SystemExit
+        raise # Sidekiq's normal way out after a TERM
       rescue Exception => e # rubocop:disable Lint/RescueException
         warn "[sidekiq_sibling] Sidekiq crashed: #{e.class}: #{e.message}\n#{e.backtrace&.first(10)&.join("\n")}"
         raise
