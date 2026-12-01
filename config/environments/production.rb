@@ -23,6 +23,10 @@ Rails.application.configure do
   # Disable serving static files from `public/`, relying on NGINX/Apache to do so instead.
   # config.public_file_server.enabled = false
 
+  # Asset file names carry a digest of their contents, so browsers may keep them for a year instead of re-checking
+  # every one (~100 importmap modules) on each visit. Other files in public/ are linked with a ?v= version.
+  config.public_file_server.headers = { "cache-control" => "public, max-age=#{1.year.to_i}, immutable" }
+
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
   # config.asset_host = "http://assets.example.com"
 

@@ -15,15 +15,6 @@
         controller: "account-sort-mode",
         action: "turbo:morph@window->account-sort-mode#render"
       } : {} do %>
-  <% if family.missing_data_provider? %>
-    <div class="mb-3">
-      <%= render DS::Alert.new(title: t("accounts.sidebar.missing_data"), variant: :warning) do %>
-        <p class="text-secondary"><%= t("accounts.sidebar.missing_data_description", product: product_name) %></p>
-        <p><%= link_to t("accounts.sidebar.configure_providers"), settings_hosting_path, class: "underline font-medium" %></p>
-      <% end %>
-    </div>
-  <% end %>
-
   <%= render DS::Tabs.new(active_tab: active_tab, session_key: "account_sidebar_tab", testid: "account-sidebar-tabs") do |tabs| %>
     <% tabs.with_nav do |nav| %>
       <% nav.with_btn(id: "all", label: t("accounts.sidebar.tabs.all")) %>
