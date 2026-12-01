@@ -1,5 +1,16 @@
-<%# locals: (sankey_data:, period:) %>
+<%# locals: (sankey_data:, period:, include_investments: true) %>
 <div id="cashflow-sankey-chart">
+  <div class="flex items-center justify-end gap-2 px-4 pb-2">
+    <span class="text-sm text-secondary"><%= t(".investments") %></span>
+    <%= render DS::SegmentedControl.new(aria_label: t(".investments")) do |control| %>
+      <% [ [ "1", t(".show") ], [ "0", t(".hide") ] ].each do |value, label| %>
+        <% control.with_segment(label,
+             active: include_investments == (value == "1"),
+             href: root_path(request.query_parameters.merge("cashflow_investments" => value)),
+             data: { turbo_frame: "dashboard_sections", turbo_action: "replace" }) %>
+      <% end %>
+    <% end %>
+  </div>
   <% if sankey_data[:links].present? %>
     <div class="w-full h-96">
       <%= render "pages/dashboard/cashflow_sankey_chart", sankey_data: sankey_data, period: period %>

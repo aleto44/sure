@@ -49,6 +49,7 @@ class PagesController < ApplicationController
     @accounts = Current.user.accessible_accounts.visible.with_attached_logo
 
     @dashboard_view_params = dashboard_view_params
+    @cashflow_investments = cashflow_investments_param
     @dashboard_sections, @hidden_dashboard_sections = build_dashboard_sections
     @customizing_dashboard = params[:customize].present?
     @just_hidden_section = params[:hidden_section]
@@ -172,7 +173,7 @@ class PagesController < ApplicationController
             title: "pages.dashboard.cashflow_sankey.title",
             partial: "pages/dashboard/cashflow_sankey",
             layout: section_layout("cashflow_sankey"),
-            locals: { sankey_data: cashflow_sankey_data, period: @period },
+            locals: { sankey_data: cashflow_sankey_data, period: @period, include_investments: @cashflow_investments },
             visible: @accounts.any?,
             collapsible: true
           }
@@ -296,8 +297,15 @@ class PagesController < ApplicationController
         dashboard_income_statement.income_totals(period: @period),
         dashboard_income_statement.expense_totals(period: @period),
         Current.family.currency,
-        invested_total: dashboard_income_statement.invested_total(period: @period)
+        invested_total: @cashflow_investments ? dashboard_income_statement.invested_total(period: @period) : Money.new(0, Current.family.currency)
       )
+    end
+
+    # The Cashflow widget's "Investments: Show | Hide" switch. A choice is kept
+    # in the session, so it survives period changes and later visits.
+    def cashflow_investments_param
+      session[:cashflow_investments] = params[:cashflow_investments] if %w[0 1].include?(params[:cashflow_investments])
+      session[:cashflow_investments] != "0"
     end
 
     # Preview-gated, and omitted from the section list entirely rather than

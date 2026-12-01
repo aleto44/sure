@@ -114,6 +114,9 @@ en:
         sort_ascending: "Smallest first"
         sort_descending: "Largest first"
       cashflow_sankey:
+        investments: Investments
+        show: Show
+        hide: Hide
         loading: "Loading cash flow…"
         load_error: "Cash flow could not be loaded. Please try again."
         retry: "Try again"
