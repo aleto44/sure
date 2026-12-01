@@ -178,6 +178,12 @@ export default class extends Controller {
     this.#draw({ animate: true });
   }
 
+  #linkCategoryNode(link) {
+    if (/^income_/.test(link.source.id)) return link.source;
+    if (/^expense_/.test(link.target.id)) return link.target;
+    return null;
+  }
+
   #navigateToTransactions(d) {
     if (!isNavigableCategoryNode(d.id)) {
       // Structural node (Cash Flow / Surplus): keep current zoom behavior.
@@ -493,13 +499,25 @@ export default class extends Controller {
       .on("mouseleave", () => {
         resetHover();
         this.#hideTooltip();
+      })
+      // A flow opens its category's transactions: the source for income
+      // (flowing in), the target for spending (flowing out).
+      .style("cursor", (d) =>
+        this.#linkCategoryNode(d) ? "pointer" : "default",
+      )
+      .on("click", (event, d) => {
+        const node = this.#linkCategoryNode(d);
+        if (!node) return;
+        event.stopPropagation();
+        this.#navigateToTransactions(node);
       });
 
     // Hover on node rectangles (not just text)
     nodeGroups
       .selectAll("path")
       .style("cursor", (d) =>
-        sankeyNodeHasChildren(this.#visibleData(), d.id)
+        sankeyNodeHasChildren(this.#visibleData(), d.id) ||
+        isNavigableCategoryNode(d.id)
           ? "pointer"
           : "default",
       )
@@ -518,7 +536,13 @@ export default class extends Controller {
       .on("mousemove", (event) => this.#updateTooltipPosition(event))
       .on("click", (event, d) => {
         event.stopPropagation();
-        this.#zoomIn(d);
+        // A bar with subcategories zooms in; any other category bar opens its
+        // transactions, like its label.
+        if (sankeyNodeHasChildren(this.#visibleData(), d.id)) {
+          this.#zoomIn(d);
+        } else {
+          this.#navigateToTransactions(d);
+        }
       })
       .on("mouseleave", () => {
         resetHover();
