@@ -1,6 +1,5 @@
 class VectorStore::Registry
   ADAPTERS = {
-    openai: "VectorStore::Openai",
     pgvector: "VectorStore::Pgvector",
     qdrant: "VectorStore::Qdrant"
   }.freeze
@@ -61,15 +60,8 @@ class VectorStore::Registry
         end
       end
 
-      def build_openai
-        token = openai_access_token
-        return nil unless token.present?
-
-        VectorStore::Openai.new(
-          access_token: token,
-          uri_base: ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
-        )
-      end
+      # The fork removed OpenAI's hosted vector store with the rest of the AI integration.
+      def build_openai = nil
 
       def build_pgvector
         # Gate on availability (extension present, or table already created)

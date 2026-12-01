@@ -1,6 +1,7 @@
 namespace :stripe do
   desc "Sync legacy Stripe subscriptions"
   task sync_legacy_subscriptions: :environment do
+    require "stripe"
     cli = Stripe::StripeClient.new(ENV["STRIPE_SECRET_KEY"])
 
     subs = cli.v1.subscriptions.list

@@ -2,6 +2,7 @@ class Provider::Stripe
   Error = Class.new(StandardError)
 
   def initialize(secret_key:, webhook_secret:)
+    require "stripe" # not loaded at boot in this fork (memory); only Sure's hosted billing uses it
     @client = Stripe::StripeClient.new(secret_key)
     @webhook_secret = webhook_secret
   end

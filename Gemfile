@@ -24,10 +24,6 @@ gem "stimulus-rails"
 gem "turbo-rails"
 gem "view_component"
 
-# https://github.com/lookbook-hq/lookbook/issues/712
-# TODO: Remove max version constraint when fixed
-gem "lookbook", "2.3.11"
-
 gem "hotwire_combobox"
 
 # Background Jobs
@@ -80,7 +76,7 @@ gem "tzinfo-data", platforms: %i[mswin mswin64 mingw x64_mingw jruby]
 gem "csv"
 gem "rchardet" # Character encoding detection
 gem "redcarpet"
-gem "stripe"
+gem "stripe", require: false # hosted billing only; loaded on use (Provider::Stripe)
 gem "plaid"
 gem "httparty"
 gem "rotp", "~> 6.3"
@@ -103,11 +99,7 @@ gem "omniauth-saml", "~> 2.1"
 gem "aasm"
 gem "after_commit_everywhere", "~> 1.0"
 
-# AI
-gem "ruby-openai"
-gem "anthropic", "~> 1.0"
-gem "opentelemetry-sdk", "~> 1.13"
-gem "opentelemetry-exporter-otlp", "~> 0.36"
+# AI: removed in this fork (ruby-openai, anthropic, opentelemetry for Langfuse); see Provider::Openai.
 
 group :development, :test do
   gem "debug", platforms: %i[mri mswin mswin64 mingw x64_mingw]

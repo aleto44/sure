@@ -79,34 +79,9 @@ class Provider::Registry
         Provider::Github.new
       end
 
-      def openai
-        access_token = ENV["OPENAI_ACCESS_TOKEN"].presence || Setting.openai_access_token
-
-        return nil unless access_token.present?
-
-        uri_base = ENV["OPENAI_URI_BASE"].presence || Setting.openai_uri_base
-        model = ENV["OPENAI_MODEL"].presence || Setting.openai_model
-
-        if uri_base.present? && model.blank?
-          Rails.logger.error("Custom OpenAI provider configured without a model; please set OPENAI_MODEL or Setting.openai_model")
-          return nil
-        end
-
-        Provider::Openai.new(access_token, uri_base: uri_base, model: model)
-      end
-
-      def anthropic
-        access_token = ENV["ANTHROPIC_ACCESS_TOKEN"].presence ||
-                       ENV["ANTHROPIC_API_KEY"].presence ||
-                       Setting.anthropic_access_token
-
-        return nil unless access_token.present?
-
-        base_url = ENV["ANTHROPIC_BASE_URL"].presence || Setting.anthropic_base_url
-        model = ENV["ANTHROPIC_MODEL"].presence || Setting.anthropic_model
-
-        Provider::Anthropic.new(access_token, base_url: base_url, model: model)
-      end
+      # The fork removed the AI integrations (see Provider::Openai): never an LLM provider.
+      def openai = nil
+      def anthropic = nil
 
       def jev
         api_key = Provider::Jev.api_key # pipelock:ignore
