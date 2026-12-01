@@ -33,9 +33,21 @@ if rails_env == "production"
   # CPU cores are available. Make sure to set the `WEB_CONCURRENCY` environment
   # variable to match the number of processors.
   workers_count = Integer(ENV.fetch("WEB_CONCURRENCY") { 1 })
+  sidekiq_in_puma = ENV["SIDEKIQ_IN_PUMA"] == "true"
   workers workers_count if workers_count > 1
 
   preload_app!
+
+  # Fork: SIDEKIQ_IN_PUMA=true runs the background jobs in a process forked from this one once the app is loaded,
+  # sharing its memory, instead of in a separate container (lib/sidekiq_sibling.rb). Single mode only.
+  if sidekiq_in_puma
+    raise "SIDEKIQ_IN_PUMA needs Puma in single mode (WEB_CONCURRENCY=1)" if workers_count > 1
+
+    require_relative "../lib/sidekiq_sibling"
+    after_booted { SidekiqSibling.start }
+    after_stopped { SidekiqSibling.stop }
+    before_restart { SidekiqSibling.stop }
+  end
 end
 
 # Specifies the `port` that Puma will listen on to receive requests; default is 3000.
