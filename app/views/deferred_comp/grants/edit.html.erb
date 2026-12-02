@@ -1,6 +1,6 @@
 <%= render DS::Dialog.new(width: "lg") do |dialog| %>
   <% dialog.with_header(title: t(".title")) %>
   <% dialog.with_body do %>
-    <%= render "form", grant: @grant %>
+    <%= render "form", grant: @grant, term_years: @term_years %>
   <% end %>
 <% end %>

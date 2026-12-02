@@ -3,8 +3,9 @@ class DeferredComp::Summary
   Row = Data.define(:grant, :total, :vested, :unvested, :outstanding, :unvested_value, :vested_value, :paid_value, :next_vesting) do
     def percent_vested = total.positive? ? (vested / total * 100).round(1) : 0
 
-    # vesting: some still to come; held: vested options still owned; done: all paid out.
+    # vesting: some still to come; held: vested options still owned; done: all paid out (or expired).
     def status
+      return :done if grant.options? && grant.expired?
       return :vesting if unvested.positive?
       grant.options? && outstanding.positive? ? :held : :done
     end

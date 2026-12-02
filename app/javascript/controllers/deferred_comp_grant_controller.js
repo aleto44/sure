@@ -17,10 +17,14 @@ export default class extends Controller {
     "destroy",
     "rowDate",
     "rowQuantity",
+    "grantedOn",
+    "expiresOn",
   ];
-  static values = { kind: String };
+  static values = { kind: String, termYears: Number };
 
   connect() {
+    this.expiryEditedByHand =
+      this.hasExpiresOnTarget && this.expiresOnTarget.value !== "";
     this.refreshKind();
     if (this.liveRows().length === 0) this.addRow();
   }
@@ -28,6 +32,23 @@ export default class extends Controller {
   kindChanged(event) {
     this.kindValue = event.target.value;
     this.refreshKind();
+    this.suggestExpiry();
+  }
+
+  // Options usually share one term: fill the expiry from the grant date,
+  // until the expiry is typed in by hand.
+  suggestExpiry() {
+    if (this.kindValue !== "options" || !this.termYearsValue) return;
+    if (!this.hasExpiresOnTarget || !this.hasGrantedOnTarget) return;
+    if (this.expiryEditedByHand && this.expiresOnTarget.value) return;
+    const granted = this.grantedOnTarget.value;
+    if (!granted) return;
+    const [y, m, d] = granted.split("-");
+    this.expiresOnTarget.value = `${String(Number(y) + this.termYearsValue).padStart(4, "0")}-${m}-${d}`;
+  }
+
+  expiryEdited() {
+    this.expiryEditedByHand = true;
   }
 
   refreshKind() {

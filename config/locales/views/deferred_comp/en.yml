@@ -51,6 +51,8 @@ en:
       worth_above_strike: worth %{amount} above the strike
       below_strike: below the strike at today's price
       exercised: "%{amount} exercised or sold"
+      expires: Expires %{date} (%{left} left)
+      expired: Expired %{date}
       paid_out: Paid out %{amount} so far, at each year's price
       still_to_come: "Still to come: %{amount}"
       still_to_come_valued: "Still to come: %{amount}, about %{value} at today's price"
@@ -94,6 +96,9 @@ en:
         name_placeholder: e.g. 2026 bonus
         granted_on: Granted
         strike_price: Strike price
+        expires_on: Expires
+        expires_help: When the options lapse
+        expires_help_term: Filled in as %{years} years after the grant, like your last options
         exercised_quantity: Exercised or sold
         exercised_help: Options no longer held
         schedule: Vesting schedule
@@ -133,6 +138,7 @@ en:
         granted_on: Grant date
         strike_price: Strike price
         exercised_quantity: Exercised or sold
+        expires_on: Expiry date
       deferred_comp/vesting:
         vests_on: Vesting date
         quantity: Amount

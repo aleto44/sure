@@ -46,6 +46,27 @@ class DeferredComp::GrantTest < ActiveSupport::TestCase
     assert_includes grant.errors[:base], I18n.t("deferred_comp.errors.no_vestings")
   end
 
+  test "expired options are no longer held, and an expiry must come after the grant" do
+    grant = build_grant(kind: "options", strike_price: 60, vestings: [ [ "2022-04-01", 4 ] ])
+    grant.expires_on = Date.new(2032, 3, 1)
+
+    assert_equal 4, grant.outstanding(Date.new(2031, 12, 1))
+    assert grant.expiring_soon?(Date.new(2031, 12, 1))
+    assert_equal 0, grant.outstanding(Date.new(2032, 3, 1))
+    assert grant.expired?(Date.new(2032, 3, 1))
+
+    grant.expires_on = Date.new(2021, 1, 1)
+    assert_not grant.valid?
+    assert grant.errors.of_kind?(:expires_on, :greater_than)
+  end
+
+  test "the next options grant is offered the term of the last one" do
+    @family.deferred_comp_grants.create!(kind: "options", granted_on: Date.new(2020, 3, 1), strike_price: 10,
+                                         expires_on: Date.new(2030, 3, 1), vestings_attributes: [ { vests_on: "2021-03-01", quantity: 1 } ])
+
+    assert_equal 10, DeferredComp::Grant.usual_option_term_years(@family)
+  end
+
   private
     def build_grant(kind:, vestings:, strike_price: nil)
       @family.deferred_comp_grants.new(

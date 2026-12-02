@@ -29,6 +29,15 @@
           </span>
         </p>
       <% end %>
+      <% if g.expires_on %>
+        <% if g.expired? %>
+          <p class="text-secondary"><%= t("deferred_comp.card.expired", date: l(g.expires_on, format: "%B %-d, %Y")) %></p>
+        <% else %>
+          <p class="<%= g.expiring_soon? ? "text-warning" : "text-secondary" %>">
+            <%= t("deferred_comp.card.expires", date: l(g.expires_on, format: "%B %-d, %Y"), left: distance_of_time_in_words(Date.current, g.expires_on)) %>
+          </p>
+        <% end %>
+      <% end %>
       <% if g.exercised_quantity.positive? %>
         <p class="text-secondary"><%= t("deferred_comp.card.exercised", amount: qty.(g.exercised_quantity)) %></p>
       <% end %>

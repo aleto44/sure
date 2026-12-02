@@ -1,9 +1,9 @@
-<%# locals: (grant:) %>
+<%# locals: (grant:, term_years: nil) %>
 <%= styled_form_with model: grant, scope: :deferred_comp_grant,
                      url: grant.persisted? ? deferred_comp_grant_path(grant) : deferred_comp_grants_path,
                      method: grant.persisted? ? :patch : :post,
                      class: "space-y-4",
-                     data: { turbo_frame: :_top, controller: "deferred-comp-grant", deferred_comp_grant_kind_value: grant.kind } do |f| %>
+                     data: { turbo_frame: :_top, controller: "deferred-comp-grant", deferred_comp_grant_kind_value: grant.kind, deferred_comp_grant_term_years_value: term_years } do |f| %>
   <% if grant.errors.any? %>
     <%= render DS::Alert.new(message: grant.errors.full_messages.to_sentence, variant: :error) %>
   <% end %>
@@ -17,7 +17,7 @@
 
   <div class="grid grid-cols-2 gap-2">
     <%= f.text_field :name, label: t(".name"), placeholder: t(".name_placeholder") %>
-    <%= f.date_field :granted_on, label: t(".granted_on"), required: true %>
+    <%= f.date_field :granted_on, label: t(".granted_on"), required: true, data: { deferred_comp_grant_target: "grantedOn", action: "change->deferred-comp-grant#suggestExpiry" } %>
   </div>
 
   <div class="grid grid-cols-2 gap-2" data-deferred-comp-grant-target="optionsOnly">

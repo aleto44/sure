@@ -12,9 +12,11 @@ class DeferredComp::Grant < ApplicationRecord
   validates :exercised_quantity, numericality: { greater_than_or_equal_to: 0 }
   validate :has_vestings
   validate :exercised_within_vested, if: :options?
+  validate :expires_after_grant, if: :options?
 
   before_validation { self.currency ||= family&.currency }
   before_validation { self.strike_price = nil unless options? }
+  before_validation { self.expires_on = nil unless options? }
   after_commit -> { DeferredComp::NetWorth.new(family).sync }
 
   scope :ordered, -> { order(granted_on: :desc, created_at: :desc) }
@@ -37,9 +39,25 @@ class DeferredComp::Grant < ApplicationRecord
     total - vested(on)
   end
 
-  # Options vested and not yet exercised or sold.
+  # Options vested and not yet exercised or sold; none once they've expired.
   def outstanding(on = Date.current)
+    return 0.to_d if expired?(on)
     [ vested(on) - exercised_quantity.to_d, 0 ].max
+  end
+
+  def expired?(on = Date.current)
+    expires_on.present? && expires_on <= on
+  end
+
+  # Within a year of expiring, while there are still options to act on.
+  def expiring_soon?(on = Date.current)
+    expires_on.present? && !expired?(on) && expires_on <= on.next_year
+  end
+
+  # The term of the family's latest options grant, to suggest for the next one.
+  def self.usual_option_term_years(family)
+    last = family.deferred_comp_grants.where(kind: "options").where.not(expires_on: nil).order(granted_on: :desc).first
+    last && ((last.expires_on - last.granted_on) / 365.25).round
   end
 
   # What one unit (or option) is worth at `price`; cash is its own amount.
@@ -69,6 +87,10 @@ class DeferredComp::Grant < ApplicationRecord
 
     def has_vestings
       errors.add(:base, I18n.t("deferred_comp.errors.no_vestings")) if live_vestings.empty?
+    end
+
+    def expires_after_grant
+      errors.add(:expires_on, :greater_than, count: granted_on) if expires_on && granted_on && expires_on <= granted_on
     end
 
     def exercised_within_vested
