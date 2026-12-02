@@ -1,0 +1,13 @@
+<%# locals: (price:) %>
+<%= styled_form_with model: price, scope: :deferred_comp_price,
+                     url: price.persisted? ? deferred_comp_price_path(price) : deferred_comp_prices_path,
+                     method: price.persisted? ? :patch : :post,
+                     class: "space-y-4", data: { turbo_frame: :_top } do |f| %>
+  <% if price.errors.any? %>
+    <%= render DS::Alert.new(message: price.errors.full_messages.to_sentence, variant: :error) %>
+  <% end %>
+  <%= f.number_field :price, label: t(".price"), step: "any", min: 0, inputmode: "decimal", required: true, autofocus: true,
+                     value: price.price&.to_s("F") %>
+  <%= f.date_field :effective_on, label: t(".effective_on"), required: true, help_text: t(".effective_on_help") %>
+  <%= f.submit t(price.persisted? ? ".save" : ".create") %>
+<% end %>

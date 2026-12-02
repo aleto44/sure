@@ -1,0 +1,128 @@
+<%# locals: (summary:) %>
+<% money = ->(amount) { format_money(Money.new(amount, summary.currency), precision: 0) } %>
+<% qty = ->(n) { number_with_precision(n, precision: 4, strip_insignificant_zeros: true, delimiter: ",") } %>
+<% if summary.any? %>
+  <div class="space-y-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 px-4">
+      <div>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.unit_price") %></p>
+        <p class="text-xl font-medium text-primary privacy-sensitive"><%= summary.current_price ? money.(summary.price) : "—" %></p>
+        <% if (change = summary.price_change_percent) %>
+          <p class="text-xs <%= change.negative? ? "text-destructive" : "text-success" %>">
+            <%= t("deferred_comp.summary.price_change", percent: number_to_percentage(change, precision: 1, format: "%n%"), year: summary.previous_price.effective_on.year) %>
+          </p>
+        <% elsif summary.current_price %>
+          <p class="text-xs text-secondary"><%= t("deferred_comp.summary.price_since", date: l(summary.current_price.effective_on, format: "%B %-d, %Y")) %></p>
+        <% end %>
+      </div>
+      <div>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.still_vesting") %></p>
+        <p class="text-xl font-medium text-primary privacy-sensitive"><%= money.(summary.unvested_value) %></p>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.at_todays_price") %></p>
+      </div>
+      <div>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.vested_options") %></p>
+        <p class="text-xl font-medium text-primary privacy-sensitive"><%= money.(summary.vested_options_value) %></p>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.in_net_worth") %></p>
+      </div>
+      <div>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.next_vesting") %></p>
+        <% if (nv = summary.next_vesting) %>
+          <p class="text-xl font-medium text-primary privacy-sensitive"><%= money.(summary.next_vesting_value) %></p>
+          <p class="text-xs text-secondary"><%= l(nv.vests_on, format: "%B %-d, %Y") %></p>
+        <% else %>
+          <p class="text-xl font-medium text-primary">—</p>
+        <% end %>
+      </div>
+    </div>
+
+    <% years = summary.years %>
+    <% if years.any? %>
+      <div class="px-4 space-y-3">
+        <h3 class="text-sm font-medium text-primary"><%= t("deferred_comp.summary.vesting_ahead") %></h3>
+        <% years.each do |year| %>
+          <div class="rounded-lg border border-secondary">
+            <div class="flex items-center justify-between px-3 py-2 bg-container-inset rounded-t-lg">
+              <span class="text-sm font-medium text-primary tabular-nums"><%= year.year %></span>
+              <span class="text-sm font-medium text-primary tabular-nums privacy-sensitive"><%= money.(year.total) %></span>
+            </div>
+            <ul class="divide-y divide-secondary">
+              <% year.items.each do |item| %>
+                <% g = item.grant %>
+                <li class="flex items-start gap-3 px-3 py-2 text-sm">
+                  <span class="text-secondary tabular-nums w-14 shrink-0"><%= l(item.date, format: "%b %-d") %></span>
+                  <span class="w-2 h-2 rounded-full shrink-0 mt-1.5" style="background-color: <%= DeferredComp::Grant::COLORS[g.kind] %>"></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-primary privacy-sensitive">
+                      <% if g.cash? %>
+                        <%= t("deferred_comp.summary.item_cash") %>
+                      <% elsif g.units? %>
+                        <%= t("deferred_comp.summary.item_units", count: item.quantity.to_f, amount: qty.(item.quantity), price: money.(summary.price)) %>
+                      <% else %>
+                        <%= t("deferred_comp.summary.item_options", count: item.quantity.to_f, amount: qty.(item.quantity), strike: money.(g.strike_price)) %>
+                      <% end %>
+                    </span>
+                    <span class="block text-xs text-secondary"><%= g.display_name %><%= t("deferred_comp.summary.below_strike") if g.options? && item.value.zero? %></span>
+                  </span>
+                  <span class="text-primary tabular-nums privacy-sensitive shrink-0"><%= money.(item.value) %></span>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+        <% end %>
+        <p class="text-xs text-secondary"><%= t("deferred_comp.summary.valued_note") %></p>
+      </div>
+    <% end %>
+
+    <% if summary.rows.any? %>
+      <% groups = summary.rows_by_status %>
+      <div class="px-4 space-y-3">
+        <h3 class="text-sm font-medium text-primary"><%= t("deferred_comp.summary.grants") %></h3>
+        <% [ :vesting, :held ].each do |status| %>
+          <% (groups[status] || []).each do |row| %>
+            <%= render "deferred_comp/grant_card", row: row, money: money, qty: qty %>
+          <% end %>
+        <% end %>
+        <% if (done = groups[:done]).present? %>
+          <details class="group rounded-lg border border-secondary">
+            <summary class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer text-sm text-secondary list-none">
+              <span><%= t("deferred_comp.summary.paid_out_grants", count: done.size) %></span>
+              <%= icon("chevron-down", size: "sm", class: "transition-transform group-open:rotate-180") %>
+            </summary>
+            <div class="space-y-3 p-3 pt-0">
+              <% done.each do |row| %>
+                <%= render "deferred_comp/grant_card", row: row, money: money, qty: qty %>
+              <% end %>
+            </div>
+          </details>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% points = summary.price_points %>
+    <% if points.size > 1 %>
+      <% peak = points.map(&:price).max %>
+      <div class="px-4 space-y-2">
+        <h3 class="text-sm font-medium text-primary"><%= t("deferred_comp.summary.price_history") %></h3>
+        <div class="flex items-end gap-1 pb-1" role="list" aria-label="<%= t("deferred_comp.summary.price_history") %>">
+          <% points.each_with_index do |point, i| %>
+            <% change = point.change_percent %>
+            <% tone = change.nil? || change.zero? ? "secondary" : (change.positive? ? "success" : "destructive") %>
+            <div class="flex-1 min-w-0 flex flex-col items-center gap-1" role="listitem">
+              <span class="text-xs font-medium text-primary tabular-nums privacy-sensitive whitespace-nowrap"><%= number_to_currency(point.price / 1000, precision: 1, unit: "$", format: "%u%nk") %></span>
+              <span class="text-xs tabular-nums whitespace-nowrap <%= { "secondary" => "text-secondary", "success" => "text-success", "destructive" => "text-destructive" }[tone] %>">
+                <% if change.nil? %>&nbsp;<% else %><%= change.positive? ? "▲" : (change.negative? ? "▼" : "") %><%= number_to_percentage(change.abs, precision: 0) %><% end %>
+              </span>
+              <div class="w-full h-24 flex items-end">
+                <div class="w-full rounded-t-md <%= { "secondary" => "bg-inverse opacity-30", "success" => "bg-success", "destructive" => "bg-destructive" }[tone] %>"
+                     style="height: <%= (point.price / peak * 100).round(1) %>%"
+                     title="<%= l(point.date, format: "%B %-d, %Y") %>: <%= money.(point.price) %>"></div>
+              </div>
+              <span class="text-xs text-secondary tabular-nums">’<%= point.date.strftime("%y") %></span>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>

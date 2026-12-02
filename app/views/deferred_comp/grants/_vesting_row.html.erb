@@ -1,0 +1,14 @@
+<%# locals: (f:) %>
+<div class="flex items-center gap-2" data-deferred-comp-grant-target="row">
+  <%= f.hidden_field :id if f.object.persisted? %>
+  <%= f.hidden_field :_destroy, value: false, data: { deferred_comp_grant_target: "destroy" } %>
+  <%= f.date_field :vests_on, "aria-label": t("deferred_comp.grants.form.vests_on"), autocomplete: "off",
+                   class: "form-field__input border border-secondary rounded-lg px-2 py-1.5 flex-1 min-w-0",
+                   data: { deferred_comp_grant_target: "rowDate" } %>
+  <%= f.number_field :quantity, step: "any", min: 0, inputmode: "decimal", "aria-label": t("deferred_comp.grants.form.amount"),
+                     value: f.object.quantity&.to_s("F"),
+                     class: "form-field__input border border-secondary rounded-lg px-2 py-1.5 w-28",
+                     data: { deferred_comp_grant_target: "rowQuantity" } %>
+  <%= render DS::Button.new(type: "button", variant: "icon", icon: "x", aria_label: t("deferred_comp.grants.form.remove_row"),
+                            data: { action: "deferred-comp-grant#removeRow" }) %>
+</div>

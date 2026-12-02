@@ -18,6 +18,7 @@ class PagesController < ApplicationController
     "spending_trend"     => { col_span: "single", grow: true,  min_height: 208, width_toggle: true },
     "outflows_donut"     => { col_span: "single", grow: false, min_height: 0 },
     "investment_summary" => { col_span: "single", grow: false, min_height: 0, width_toggle: true },
+    "deferred_comp"      => { col_span: "single", grow: false, min_height: 0, width_toggle: true },
     "net_worth_chart"    => { col_span: "single", grow: true,  min_height: 208, width_toggle: true },
     "balance_sheet"      => { col_span: "single", grow: false, min_height: 0, width_toggle: true }
   }.freeze
@@ -242,6 +243,17 @@ class PagesController < ApplicationController
             layout: section_layout("investment_summary"),
             locals: { investment_statement: @investment_statement, period: @period },
             visible: investment_summary_available?,
+            collapsible: true
+          }
+        },
+        "deferred_comp" => -> {
+          {
+            key: "deferred_comp",
+            title: "pages.dashboard.deferred_comp.title",
+            partial: "pages/dashboard/deferred_comp",
+            layout: section_layout("deferred_comp"),
+            locals: { summary: DeferredComp::Summary.new(Current.family) },
+            visible: @accounts.any?,
             collapsible: true
           }
         },

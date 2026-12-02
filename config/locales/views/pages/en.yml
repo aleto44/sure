@@ -135,6 +135,8 @@ en:
         categories: "Categories"
         value: "Value"
         weight: "Weight"
+      deferred_comp:
+        title: Deferred compensation
       investment_summary:
         title: "Investments"
         total_return: "Total Return"

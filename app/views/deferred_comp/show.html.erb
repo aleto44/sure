@@ -1,0 +1,75 @@
+<% money = ->(amount) { format_money(Money.new(amount, Current.family.currency), precision: 0) } %>
+<% qty = ->(n) { number_with_precision(n, precision: 4, strip_insignificant_zeros: true, delimiter: ",") } %>
+<div class="space-y-6 pb-6 lg:pb-12">
+  <header class="flex items-start justify-between gap-3 flex-wrap">
+    <div>
+      <h1 class="text-2xl font-semibold text-primary"><%= t("deferred_comp.title") %></h1>
+      <p class="text-sm text-secondary mt-1"><%= t("deferred_comp.show.subtitle") %></p>
+    </div>
+    <div class="flex gap-2">
+      <%= render DS::Link.new(variant: "outline", icon: "tag", text: t("deferred_comp.show.add_price"), href: new_deferred_comp_price_path, frame: :modal) %>
+      <%= render DS::Link.new(variant: "primary", icon: "plus", text: t("deferred_comp.show.add_grant"), href: new_deferred_comp_grant_path, frame: :modal) %>
+    </div>
+  </header>
+
+  <% if @summary.any? %>
+    <div class="bg-container rounded-xl shadow-border-xs py-4">
+      <%= render "deferred_comp/summary", summary: @summary %>
+    </div>
+  <% end %>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-base font-medium text-primary"><%= t("deferred_comp.show.grants") %></h2>
+    <% if @summary.grants.any? %>
+      <div class="divide-y divide-secondary">
+        <% @summary.grants.each do |grant| %>
+          <div class="py-3 flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1">
+              <p class="text-sm font-medium text-primary">
+                <%= grant.display_name %>
+                <span class="text-secondary font-normal">· <%= t("deferred_comp.kinds.#{grant.kind}") %> · <%= t("deferred_comp.show.granted", date: l(grant.granted_on, format: "%B %-d, %Y")) %></span>
+              </p>
+              <p class="text-xs text-secondary privacy-sensitive">
+                <%= safe_join(grant.vestings.map { |v|
+                  tag.span("#{l(v.vests_on, format: "%b %-d")} #{v.vests_on.year}: #{grant.cash? ? money.(v.quantity) : qty.(v.quantity)}",
+                           class: v.vested? ? "line-through" : nil)
+                }, " · ") %>
+              </p>
+              <% if grant.options? %>
+                <p class="text-xs text-secondary privacy-sensitive"><%= t("deferred_comp.summary.strike", price: money.(grant.strike_price)) %> · <%= t("deferred_comp.show.exercised", count: qty.(grant.exercised_quantity)) %></p>
+              <% end %>
+              <% if grant.notes.present? %><p class="text-xs text-secondary"><%= grant.notes %></p><% end %>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <%= render DS::Link.new(variant: "icon", icon: "pencil", href: edit_deferred_comp_grant_path(grant), frame: :modal, aria: { label: t("deferred_comp.show.edit") }) %>
+              <%= render DS::Button.new(variant: "icon", icon: "trash-2", href: deferred_comp_grant_path(grant), method: :delete,
+                                        aria_label: t("deferred_comp.show.delete"), confirm: CustomConfirm.for_resource_deletion(grant.display_name)) %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    <% else %>
+      <p class="text-sm text-secondary"><%= t("deferred_comp.empty.description") %></p>
+    <% end %>
+  </section>
+
+  <section class="bg-container rounded-xl shadow-border-xs p-4 space-y-3">
+    <h2 class="text-base font-medium text-primary"><%= t("deferred_comp.show.prices") %></h2>
+    <p class="text-xs text-secondary"><%= t("deferred_comp.show.prices_help") %></p>
+    <% if @summary.prices.any? %>
+      <div class="divide-y divide-secondary">
+        <% @summary.prices.reverse_each do |price| %>
+          <div class="py-2 flex items-center justify-between gap-3 text-sm">
+            <span class="text-secondary"><%= l(price.effective_on, format: "%B %-d, %Y") %></span>
+            <span class="flex items-center gap-1">
+              <span class="text-primary font-medium tabular-nums privacy-sensitive"><%= money.(price.price) %></span>
+              <%= render DS::Link.new(variant: "icon", icon: "pencil", href: edit_deferred_comp_price_path(price), frame: :modal, aria: { label: t("deferred_comp.show.edit") }) %>
+              <%= render DS::Button.new(variant: "icon", icon: "trash-2", href: deferred_comp_price_path(price), method: :delete,
+                                        aria_label: t("deferred_comp.show.delete"), confirm: CustomConfirm.for_resource_deletion(t("deferred_comp.show.price_name"))) %>
+            </span>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  </section>
+</div>

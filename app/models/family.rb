@@ -71,6 +71,9 @@ class Family < ApplicationRecord
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+  has_many :deferred_comp_grants, class_name: "DeferredComp::Grant", dependent: :destroy
+  has_many :deferred_comp_prices, class_name: "DeferredComp::Price", dependent: :destroy
+  belongs_to :deferred_comp_account, class_name: "Account", optional: true
 
   # Net inflow into every depository account linked to any primary-currency
   # goal, over the given window. Transfers between linked accounts net to zero

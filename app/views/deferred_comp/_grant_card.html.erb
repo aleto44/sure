@@ -1,0 +1,57 @@
+<%# locals: (row:, money:, qty:) %>
+<% g = row.grant %>
+<% amount = ->(n) { g.cash? ? money.(n) : qty.(n) } %>
+<div class="rounded-lg border border-secondary p-3 space-y-2">
+  <div class="flex items-start justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="w-2 h-2 rounded-full shrink-0" style="background-color: <%= DeferredComp::Grant::COLORS[g.kind] %>"></span>
+      <span class="text-sm font-medium text-primary truncate"><%= g.display_name %></span>
+    </div>
+    <span class="text-xs text-secondary whitespace-nowrap privacy-sensitive">
+      <%= g.options? ? t("deferred_comp.summary.strike", price: money.(g.strike_price)) : t("deferred_comp.kinds.#{g.kind}") %>
+    </span>
+  </div>
+
+  <div class="h-2 rounded-full bg-container-inset overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= row.percent_vested %>">
+    <div class="h-full rounded-full" style="width: <%= row.percent_vested %>%; background-color: <%= DeferredComp::Grant::COLORS[g.kind] %>"></div>
+  </div>
+  <p class="text-xs text-secondary privacy-sensitive">
+    <%= t("deferred_comp.card.progress.#{g.kind}", vested: amount.(row.vested), total: amount.(row.total)) %>
+  </p>
+
+  <div class="text-sm space-y-1 privacy-sensitive">
+    <% if g.options? %>
+      <% if row.outstanding.positive? %>
+        <p class="text-primary">
+          <%= t("deferred_comp.card.options_held", count: row.outstanding.to_f, amount: qty.(row.outstanding)) %>
+          <span class="<%= row.vested_value.positive? ? "text-success" : "text-secondary" %>">
+            <%= row.vested_value.positive? ? t("deferred_comp.card.worth_above_strike", amount: money.(row.vested_value)) : t("deferred_comp.card.below_strike") %>
+          </span>
+        </p>
+      <% end %>
+      <% if g.exercised_quantity.positive? %>
+        <p class="text-secondary"><%= t("deferred_comp.card.exercised", amount: qty.(g.exercised_quantity)) %></p>
+      <% end %>
+    <% elsif row.vested.positive? %>
+      <p class="text-primary"><%= t("deferred_comp.card.paid_out", amount: money.(row.paid_value)) %></p>
+    <% end %>
+
+    <% if (nv = row.next_vesting) %>
+      <p class="text-primary">
+        <% if g.cash? %>
+          <%= t("deferred_comp.card.still_to_come", amount: money.(row.unvested)) %>
+        <% else %>
+          <% count = t("deferred_comp.card.count_#{g.kind}", count: row.unvested.to_f, amount: qty.(row.unvested)) %>
+          <%= row.unvested_value.positive? ? t("deferred_comp.card.still_to_come_valued", amount: count, value: money.(row.unvested_value)) : t("deferred_comp.card.still_to_come", amount: count) %>
+        <% end %>
+      </p>
+      <p class="text-xs text-secondary">
+        <%= t("deferred_comp.card.next", amount: amount.(nv.quantity), date: l(nv.vests_on, format: "%B %-d, %Y")) %>
+      </p>
+    <% end %>
+  </div>
+
+  <% if g.notes.present? %>
+    <p class="text-xs text-secondary"><%= g.notes %></p>
+  <% end %>
+</div>

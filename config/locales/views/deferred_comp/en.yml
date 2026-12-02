@@ -1,0 +1,141 @@
+---
+en:
+  deferred_comp:
+    title: Deferred compensation
+    account_name: Deferred comp (vested options)
+    kinds:
+      cash: Deferred cash
+      units: Units
+      options: Options
+    errors:
+      no_vestings: Add at least one vesting date
+      exercised_too_many: can't be more than have vested
+    empty:
+      title: No deferred compensation yet
+      description: Add deferred cash, units of company equity or options, with when they vest, and the company's unit price.
+      action: Set it up
+    summary:
+      unit_price: Unit price
+      price_change: "%{percent} vs %{year}"
+      price_since: Since %{date}
+      still_vesting: Still vesting
+      at_todays_price: Cash, plus units and options at today's price
+      vested_options: Vested options
+      in_net_worth: Above strike; counts in net worth
+      next_vesting: Next vesting
+      vesting_ahead: Vesting ahead
+      item_cash: Deferred cash paid
+      item_units:
+        one: "%{amount} unit × %{price}"
+        other: "%{amount} units × %{price}"
+      item_options:
+        one: "%{amount} option vests (strike %{strike})"
+        other: "%{amount} options vest (strike %{strike})"
+      below_strike: " · below strike at today's price"
+      valued_note: Units and options at today's unit price; units pay out at that year's price.
+      grants: Grants
+      strike: Strike %{price}
+      paid_out_grants:
+        one: Fully paid out (1 grant)
+        other: Fully paid out (%{count} grants)
+      price_history: Unit price history
+      manage: Manage grants and prices
+    card:
+      progress:
+        cash: "%{vested} of %{total} paid"
+        units: "%{vested} of %{total} units vested"
+        options: "%{vested} of %{total} options vested"
+      options_held:
+        one: "You hold %{amount} vested option,"
+        other: "You hold %{amount} vested options,"
+      worth_above_strike: worth %{amount} above the strike
+      below_strike: below the strike at today's price
+      exercised: "%{amount} exercised or sold"
+      paid_out: Paid out %{amount} so far, at each year's price
+      still_to_come: "Still to come: %{amount}"
+      still_to_come_valued: "Still to come: %{amount}, about %{value} at today's price"
+      count_units:
+        one: "%{amount} unit"
+        other: "%{amount} units"
+      count_options:
+        one: "%{amount} option"
+        other: "%{amount} options"
+      next: "Next: %{amount} on %{date}"
+    show:
+      subtitle: Awards that pay out later. Units and deferred cash are paid through payroll as they vest; vested options count in net worth at what they're worth above their strike.
+      add_grant: Add grant
+      add_price: Add unit price
+      grants: Grants
+      granted: granted %{date}
+      exercised: "%{count} exercised or sold"
+      prices: Unit prices
+      prices_help: The price the company sets for one unit each year. Units and options are valued at the latest one.
+      price_name: this unit price
+      edit: Edit
+      delete: Delete
+    grants:
+      new:
+        title: Add a grant
+      edit:
+        title: Edit grant
+      create:
+        created: Grant added
+      update:
+        updated: Grant saved
+      destroy:
+        deleted: Grant deleted
+      form:
+        kind: Type
+        hints:
+          cash: An amount of money paid through payroll on each vesting date.
+          units: Units of company equity, cashed out at that year's unit price as they vest.
+          options: Options to buy units at the strike price; vested ones count in net worth at what they're worth above it.
+        name: Name
+        name_placeholder: e.g. 2026 bonus
+        granted_on: Granted
+        strike_price: Strike price
+        exercised_quantity: Exercised or sold
+        exercised_help: Options no longer held
+        schedule: Vesting schedule
+        total: Total (units, options or amount)
+        years: Years
+        first_vests_on: First vests
+        fill: Fill equal yearly amounts
+        fill_help: Replaces the rows below with one installment a year. You can still edit each row.
+        vests_on: Vests on
+        amount: Amount
+        remove_row: Remove this date
+        add_row: Add a date
+        notes: Notes
+        create: Add grant
+        save: Save
+    prices:
+      new:
+        title: Add a unit price
+      edit:
+        title: Edit unit price
+      create:
+        created: Unit price added
+      update:
+        updated: Unit price saved
+      destroy:
+        deleted: Unit price deleted
+      form:
+        price: Price per unit
+        effective_on: Set on
+        effective_on_help: When the company set this price
+        create: Add price
+        save: Save
+  activerecord:
+    attributes:
+      deferred_comp/grant:
+        kind: Type
+        granted_on: Grant date
+        strike_price: Strike price
+        exercised_quantity: Exercised or sold
+      deferred_comp/vesting:
+        vests_on: Vesting date
+        quantity: Amount
+      deferred_comp/price:
+        effective_on: Date
+        price: Price

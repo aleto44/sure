@@ -1,0 +1,15 @@
+<%# locals: (summary:, **args) %>
+<div class="pb-4 space-y-4">
+  <% if summary.any? %>
+    <%= render "deferred_comp/summary", summary: summary %>
+    <div class="px-4">
+      <%= render DS::Link.new(variant: "outline", size: "sm", icon: "settings-2", text: t("deferred_comp.summary.manage"), href: deferred_comp_path) %>
+    </div>
+  <% else %>
+    <%= render DS::EmptyState.new(icon: "hourglass", title: t("deferred_comp.empty.title"), description: t("deferred_comp.empty.description")) do |empty_state| %>
+      <% empty_state.with_action do %>
+        <%= render DS::Link.new(variant: "outline", icon: "plus", text: t("deferred_comp.empty.action"), href: deferred_comp_path) %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>
