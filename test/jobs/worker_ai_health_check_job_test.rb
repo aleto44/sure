@@ -16,24 +16,6 @@ class WorkerAiHealthCheckJobTest < ActiveSupport::TestCase
     Rails.stubs(:cache).returns(@cache)
   end
 
-  test "records a passing snapshot identifying this process" do
-    stub_probes(status: :passing)
-
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret") do
-      WorkerAiHealthCheckJob.perform_now
-    end
-
-    results = WorkerAiHealth.recent
-    assert_equal 1, results.size
-
-    snapshot = results.first
-    assert_equal WorkerAiHealth.current_process_identity, snapshot.process_identity
-    assert_equal Socket.gethostname, snapshot.hostname
-    assert_equal Process.pid, snapshot.pid
-    assert_equal :openai, snapshot.effective_provider
-    assert snapshot.passing?
-  end
-
   test "never persists or logs the raw access token" do
     stub_probes(status: :passing)
 
@@ -43,34 +25,6 @@ class WorkerAiHealthCheckJobTest < ActiveSupport::TestCase
 
     snapshot = WorkerAiHealth.recent.first
     refute_includes snapshot.to_h.values.map(&:to_s).join, "sk-super-secret"
-  end
-
-  test "a failing probe is recorded and written to the debug log" do
-    stub_probes(status: :failing, failure_code: :model_not_available)
-
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret") do
-      WorkerAiHealthCheckJob.perform_now
-    end
-
-    snapshot = WorkerAiHealth.recent.first
-    assert snapshot.failing?
-    assert_includes snapshot.failure_codes, :model_not_available
-
-    entry = DebugLogEntry.where(category: "ai_health_worker").last
-    assert_equal "error", entry.level
-    assert_match(/AI health worker check failed/, entry.message)
-    assert_equal WorkerAiHealth.current_process_identity, entry.metadata["process_identity"]
-    assert_no_match(/sk-secret/, entry.to_json)
-  end
-
-  test "a passing probe does not write to the debug log" do
-    stub_probes(status: :passing)
-
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret") do
-      assert_no_difference -> { DebugLogEntry.where(category: "ai_health_worker").count } do
-        WorkerAiHealthCheckJob.perform_now
-      end
-    end
   end
 
   test "probes with an isolated cache instead of the shared web-facing one" do

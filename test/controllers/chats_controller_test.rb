@@ -88,7 +88,8 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
       post chats_url, params: { chat: { content: "Hello", ai_model: "gpt-4.1" } }
     end
 
-    assert_redirected_to chats_path
+    # This fork's chat pages don't exist while the assistant is off.
+    assert_response :not_found
   end
 
   test "index shows the AI consent screen instead of the compose form when AI is disabled" do

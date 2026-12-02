@@ -85,11 +85,12 @@ class Holding::Materializer
 
         # laptop-server: on days after the brokerage's latest report (weekends, or before its prices update),
         # carry its cost basis forward while the share count is unchanged, instead of a basis calculated from
-        # the trades the provider's history happens to include.
+        # the trades the provider's history happens to include. Same currency only: a basis reported in
+        # another currency goes through the converting carry-forward below instead.
         incoming_cost_basis = holding.cost_basis
         incoming_source = "calculated"
         if (reported = provider_basis_map[holding.security_id]) &&
-            reported.date < holding.date && reported.qty == holding.qty
+            reported.date < holding.date && reported.qty == holding.qty && reported.currency == holding.currency
           incoming_cost_basis = reported.cost_basis
           incoming_source = "provider"
         end

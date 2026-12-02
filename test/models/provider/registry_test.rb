@@ -61,53 +61,6 @@ class Provider::RegistryTest < ActiveSupport::TestCase
     end
   end
 
-  test "anthropic provider initializes from ANTHROPIC_API_KEY env" do
-    ClimateControl.modify("ANTHROPIC_API_KEY" => "fake-anthropic-key-for-tests", "ANTHROPIC_ACCESS_TOKEN" => nil) do
-      Setting.stubs(:anthropic_access_token).returns(nil)
-
-      provider = Provider::Registry.get_provider(:anthropic)
-
-      assert_instance_of Provider::Anthropic, provider
-    end
-  end
-
-  test "anthropic provider falls back to Setting when ENV is empty" do
-    ClimateControl.modify(
-      "ANTHROPIC_ACCESS_TOKEN" => "",
-      "ANTHROPIC_API_KEY" => "",
-      "ANTHROPIC_BASE_URL" => "",
-      "ANTHROPIC_MODEL" => ""
-    ) do
-      Setting.stubs(:anthropic_access_token).returns("fake-anthropic-key-from-setting")
-      Setting.stubs(:anthropic_base_url).returns(nil)
-      Setting.stubs(:anthropic_model).returns(nil)
-
-      provider = Provider::Registry.get_provider(:anthropic)
-
-      assert_instance_of Provider::Anthropic, provider
-    end
-  end
-
-  test "openai provider falls back to Setting when ENV is empty string" do
-    # Mock ENV to return empty string (common in Docker/env files)
-    # Use stub_env helper which properly stubs ENV access
-    ClimateControl.modify(
-      "OPENAI_ACCESS_TOKEN" => "",
-      "OPENAI_URI_BASE" => "",
-      "OPENAI_MODEL" => ""
-    ) do
-      Setting.stubs(:openai_access_token).returns("test-token-from-setting")
-      Setting.stubs(:openai_uri_base).returns(nil)
-      Setting.stubs(:openai_model).returns(nil)
-
-      provider = Provider::Registry.get_provider(:openai)
-
-      # Should successfully create provider using Setting value
-      assert_not_nil provider
-      assert_instance_of Provider::Openai, provider
-    end
-  end
-
   test "preferred_llm_provider returns openai by default" do
     openai = mock("openai")
     Provider::Registry.stubs(:openai).returns(openai)

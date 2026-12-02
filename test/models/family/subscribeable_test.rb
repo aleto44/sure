@@ -1,4 +1,5 @@
 require "test_helper"
+require "stripe" # loaded on use in this fork, not at boot
 
 class Family::SubscribeableTest < ActiveSupport::TestCase
   setup do

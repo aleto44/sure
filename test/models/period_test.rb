@@ -100,6 +100,7 @@ class PeriodTest < ActiveSupport::TestCase
     # Mock Current.family to return a family with earliest_activity_date
     mock_family = mock("family")
     mock_family.expects(:earliest_activity_date).returns(2.years.ago.to_date)
+    mock_family.stubs(:oldest_entry_date).returns(2.years.ago.to_date)
     Current.expects(:family).at_least_once.returns(mock_family)
 
     period = Period.from_key("all_time")
@@ -153,7 +154,10 @@ class PeriodTest < ActiveSupport::TestCase
     assert_equal Date.current, period.end_date
   end
 
-  test "all_time period ignores old valuations, starting one month before first transaction" do
+  # This fork reaches back to the oldest entry of any kind (the server's net
+  # worth before its transaction history is kept as values), unlike upstream,
+  # which starts a month before the first transaction.
+  test "all_time period reaches back to old valuations" do
     family = families(:empty)
     account = family.accounts.create!(name: "Checking", balance: 0, currency: "USD", accountable: Depository.new)
     account.entries.create!(date: Date.new(2000, 1, 15), name: "Old valuation",
@@ -165,7 +169,7 @@ class PeriodTest < ActiveSupport::TestCase
     Current.stubs(:family).returns(family)
     period = Period.from_key("all_time")
 
-    assert_equal first_transaction_date - 1.month, period.start_date
+    assert_equal Date.new(2000, 1, 15), period.start_date
     assert_equal Date.current, period.end_date
   end
 

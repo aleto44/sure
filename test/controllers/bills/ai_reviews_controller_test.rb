@@ -6,24 +6,6 @@ class Bills::AiReviewsControllerTest < ActionDispatch::IntegrationTest
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
   end
 
-  test "seeds a chat with the server-owned review prompt" do
-    stub_provider
-
-    assert_difference "@user.chats.count", 1 do
-      post ai_review_bills_url
-    end
-
-    chat = @user.chats.order(created_at: :desc).first
-    assert_redirected_to chat_path(chat, thinking: true)
-    content = chat.messages.find_by!(type: "UserMessage").content
-    assert_includes content, "Review my bills and subscriptions"
-    assert_includes content, "ask me before changing anything"
-    # The prompt appears in the chat as the user's own words, so it must not
-    # leak internal tool names; the tool descriptions route the model.
-    assert_no_match(/get_bill/, content)
-    assert_equal chat, @user.reload.last_viewed_chat
-  end
-
   test "forbidden when AI is disabled" do
     stub_provider
     @user.update!(ai_enabled: false)

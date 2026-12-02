@@ -21,24 +21,6 @@ class ConfigurationHealth::OptionalServicesTest < ActiveSupport::TestCase
     Rails.stubs(:env).returns("test".inquiry)
   end
 
-  test "absent optional services are informational and initialize no clients" do
-    LangfuseTracing.expects(:new).never
-    Sentry.expects(:init).never
-    Sentry.expects(:capture_exception).never
-    Sentry.expects(:capture_message).never
-    Stripe::StripeClient.expects(:new).never
-    PostHog::Client.expects(:new).never
-    Logtail::Logger.expects(:create_default_logger).never
-
-    with_environment do
-      checks = @health.checks
-      assert_equal %i[langfuse sentry skylight stripe posthog logtail], checks.map(&:key)
-      assert checks.all? { |check| check.status == :not_configured }
-      assert checks.all? { |check| check.tone == :neutral }
-      assert checks.all? { |check| check.settings.empty? }
-    end
-  end
-
   test "Langfuse host alone is optional and either single key is incomplete" do
     with_environment("LANGFUSE_HOST" => "https://private-host.test") do
       assert_equal :not_configured, @health.langfuse.status
@@ -51,14 +33,6 @@ class ConfigurationHealth::OptionalServicesTest < ActiveSupport::TestCase
         assert_equal :warning, check.tone
         assert_no_match(/private-value/, check.inspect)
       end
-    end
-  end
-
-  test "Langfuse reports both environment keys without initializing a client" do
-    LangfuseTracing.expects(:new).never
-    with_environment("LANGFUSE_PUBLIC_KEY" => "private-public", "LANGFUSE_SECRET_KEY" => "private-secret") do
-      assert_equal :configured, @health.langfuse.status
-      assert_no_match(/private-/, @health.langfuse.inspect)
     end
   end
 

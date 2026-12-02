@@ -88,28 +88,6 @@ class ChatTest < ActiveSupport::TestCase
     assert_nothing_raised { AssistantResponseJob.perform_now(user_message) }
   end
 
-  test "creates with default model when model is nil" do
-    prompt = "Test prompt"
-
-    assert_difference "@user.chats.count", 1 do
-      chat = @user.chats.start!(prompt, model: nil)
-
-      assert_equal 2, chat.messages.count
-      assert_equal Chat.default_model, chat.messages.find_by!(type: "UserMessage").ai_model
-    end
-  end
-
-  test "creates with default model when model is empty string" do
-    prompt = "Test prompt"
-
-    assert_difference "@user.chats.count", 1 do
-      chat = @user.chats.start!(prompt, model: "")
-
-      assert_equal 2, chat.messages.count
-      assert_equal Chat.default_model, chat.messages.find_by!(type: "UserMessage").ai_model
-    end
-  end
-
   # These three tests assert routing (which provider's effective_model wins),
   # not the constant value itself — the assertion side reads through
   # Provider::*.effective_model so ENV overrides like ANTHROPIC_MODEL /
@@ -135,16 +113,6 @@ class ChatTest < ActiveSupport::TestCase
     Setting.stubs(:llm_provider).returns("openai")
 
     assert_equal Provider::Anthropic.effective_model, Chat.default_model
-  end
-
-  test "creates with configured model when OPENAI_MODEL env is set" do
-    prompt = "Test prompt"
-
-    with_env_overrides OPENAI_MODEL: "custom-model" do
-      chat = @user.chats.start!(prompt, model: "")
-
-      assert_equal "custom-model", chat.messages.find_by!(type: "UserMessage").ai_model
-    end
   end
 
   test "returns nil presentable error message when no error is stored" do

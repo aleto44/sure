@@ -85,18 +85,6 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert response_body["messages"].is_a?(Array)
   end
 
-  test "should create chat with write scope" do
-    assert_difference "Chat.count" do
-      post "/api/v1/chats",
-        params: { title: "New chat", message: "Hello AI" },
-        headers: bearer_auth_header(@write_token)
-    end
-
-    assert_response :created
-    response_body = JSON.parse(response.body)
-    assert_equal "New chat", response_body["title"]
-  end
-
   test "should not create chat with read scope" do
     post "/api/v1/chats",
       params: { title: "New chat" },

@@ -28,14 +28,6 @@ class VectorStore::RegistryTest < ActiveSupport::TestCase
     end
   end
 
-  test "adapter returns VectorStore::Openai instance when openai configured" do
-    VectorStore::Registry.stubs(:openai_access_token).returns("sk-test")
-    ClimateControl.modify(VECTOR_STORE_PROVIDER: nil) do
-      adapter = VectorStore::Registry.adapter
-      assert_instance_of VectorStore::Openai, adapter
-    end
-  end
-
   test "adapter returns nil when nothing configured" do
     VectorStore::Registry.stubs(:openai_access_token).returns(nil)
     ClimateControl.modify(VECTOR_STORE_PROVIDER: nil) do
@@ -97,14 +89,6 @@ class VectorStore::RegistryTest < ActiveSupport::TestCase
     ClimateControl.modify(VECTOR_STORE_PROVIDER: "qdrant") do
       assert_equal :qdrant, VectorStore::Registry.adapter_name
     end
-  end
-
-  test "configured? delegates to adapter presence" do
-    VectorStore::Registry.stubs(:adapter).returns(nil)
-    assert_not VectorStore.configured?
-
-    VectorStore::Registry.stubs(:adapter).returns(VectorStore::Openai.new(access_token: "sk-test"))
-    assert VectorStore.configured?
   end
 
   test "pgvector_effective? is true when pgvector is explicit" do

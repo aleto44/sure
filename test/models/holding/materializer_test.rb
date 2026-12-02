@@ -330,7 +330,7 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
     assert_equal "provider", today_holding.cost_basis_source
   end
 
-  test "does not overwrite an existing calculated cost_basis with provider carry-forward" do
+  test "provider carry-forward replaces an existing calculated cost_basis" do
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
     account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
@@ -363,10 +363,13 @@ class Holding::MaterializerTest < ActiveSupport::TestCase
 
     Holding::Materializer.new(@account, strategy: :reverse).materialize_holdings
 
+    # This fork ranks the brokerage's reported basis above one calculated from
+    # trades (its history may be partial), so the carry-forward replaces it
+    # while the share count is unchanged.
     today_holding = @account.holdings.find_by!(security: @aapl, date: Date.current, currency: "USD")
-    assert_equal BigDecimal("180.00"), today_holding.cost_basis,
-      "Existing calculated cost_basis must beat provider carry-forward"
-    assert_equal "calculated", today_holding.cost_basis_source
+    assert_equal BigDecimal("125.50"), today_holding.cost_basis,
+      "The brokerage's reported basis carries forward over a calculated one"
+    assert_equal "provider", today_holding.cost_basis_source
   end
 
   test "refreshes stale provider carry-forward when a newer provider snapshot arrives" do

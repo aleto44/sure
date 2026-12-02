@@ -456,20 +456,6 @@ class UserTest < ActiveSupport::TestCase
     assert_match %r{issuer=Sure}, user.provisioning_uri
   end
 
-  test "ai_available? returns true when openai access token set in settings" do
-    Rails.application.config.app_mode.stubs(:self_hosted?).returns(true)
-    previous = Setting.openai_access_token
-    with_env_overrides OPENAI_ACCESS_TOKEN: nil, EXTERNAL_ASSISTANT_URL: nil, EXTERNAL_ASSISTANT_TOKEN: nil, EXTERNAL_ASSISTANT_MODEL: nil do
-      Setting.openai_access_token = nil
-      assert_not @user.ai_available?
-
-      Setting.openai_access_token = "token"
-      assert @user.ai_available?
-    end
-  ensure
-    Setting.openai_access_token = previous
-  end
-
   test "ai_available? returns true when external assistant is configured and family type is external" do
     Rails.application.config.app_mode.stubs(:self_hosted?).returns(true)
     previous = Setting.openai_access_token

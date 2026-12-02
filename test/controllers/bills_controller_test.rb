@@ -434,6 +434,9 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     travel_to occurrence.reload.effective_due_on - 2.days
     pay(occurrence)
 
+    # Up to five weeks have passed since setup signed in, past the session's
+    # lifetime early in a month, so sign in again at the new time.
+    sign_in @user
     get bills_url
 
     assert_includes @controller.view_assigns["month_rows"].map(&:id), occurrence.id

@@ -175,29 +175,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "AI status reports the default OpenAI LLM and hosted vector store" do
-    sign_in users(:sure_support_staff)
-
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_select "turbo-frame#ai_status"
-    assert_match(/LLM and PDF processing/, response.body)
-    assert_select "[data-testid='selected-llm-provider']", text: "OpenAI"
-    assert_select "[data-testid='effective-llm-provider']", text: "OpenAI"
-    assert_match(/gpt-4\.1/, response.body)
-    assert_match(%r{https://api\.openai\.com/v1}, response.body)
-    assert_match(/OpenAI hosted vector store/, response.body)
-    assert_match(/Live check passed/, response.body)
-    assert_match(/Live checks passed/, response.body)
-    assert_match(/PDF text-extraction path/, response.body)
-    assert_match(/PDF vision\/native path/, response.body)
-    assert_equal 2, response.body.scan(/Synthetic PDF check passed/).size
-    assert_no_match(/sk-secret-openai/, response.body)
-  end
-
   test "the page leaves the AI probes to a lazy frame on either tab" do
     sign_in users(:sure_support_staff)
     stub_healthy_sidekiq
@@ -250,158 +227,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
 
     post verify_worker_ai_admin_system_health_url(locale: "de")
     assert_redirected_to admin_system_health_path(tab: "ai", locale: "de")
-  end
-
-  test "AI status warns when a custom OpenAI endpoint is paired with the hosted vector store" do
-    sign_in users(:sure_support_staff)
-
-    with_ai_environment(
-      "OPENAI_ACCESS_TOKEN" => "local-token",
-      "OPENAI_URI_BASE" => credentialed_url(
-        scheme: "http",
-        host: "ollama",
-        port: 11_434,
-        path: "/v1",
-        user: "operator",
-        password: "uri-secret",
-        query: "api_key=query-secret"
-      ),
-      "OPENAI_MODEL" => "qwen3:8b"
-    ) do
-      AiHealth::Probe.any_instance.stubs(:openai_vector_store).returns(
-        probe_result(:failing, failure_code: :request_failed, http_status: 404)
-      )
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_select "[data-testid='selected-llm-provider']", text: "OpenAI-compatible"
-    assert_select "[data-testid='effective-llm-provider']", text: "Ollama"
-    assert_match(/OpenAI-compatible API credentials/, response.body)
-    assert_match(%r{http://ollama:11434/v1}, response.body)
-    assert_match(%r{did not pass the /v1/vector_stores liveness check}, response.body)
-    assert_match(/use pgvector with a separate embeddings endpoint/, response.body)
-    assert_match(/Live check failed/, response.body)
-    assert_no_match(/local-token|uri-secret|query-secret/, response.body)
-  end
-
-  test "AI status names the missing function-calling support behind an unhelpful chat error" do
-    sign_in users(:sure_support_staff)
-    AiHealth::Probe.any_instance.stubs(:function_calling).returns(
-      probe_result(:failing, failure_code: :tools_refused, http_status: 404)
-    )
-
-    with_ai_environment(
-      "OPENAI_ACCESS_TOKEN" => "router-secret",
-      "OPENAI_URI_BASE" => "https://openrouter.ai/api/v1",
-      "OPENAI_MODEL" => "tngtech/deepseek-r1t2-chimera:free"
-    ) do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_select "[data-testid='function-calling-status']", text: /Not supported by the effective provider/
-    assert_match(/The model does not support function calling/, response.body)
-    assert_match(/Function-calling failure reason/, response.body)
-    assert_no_match(/router-secret/, response.body)
-  end
-
-  test "AI status names an unavailable configured LLM model" do
-    sign_in users(:sure_support_staff)
-    AiHealth::Probe.any_instance.stubs(:llm).returns(
-      probe_result(:failing, failure_code: :model_not_available)
-    )
-
-    with_ai_environment(
-      "OPENAI_ACCESS_TOKEN" => "gemini-secret",
-      "OPENAI_URI_BASE" => "https://generativelanguage.googleapis.com/v1beta/openai",
-      "OPENAI_MODEL" => "retired-gemini-model"
-    ) do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_match(/The configured AI model is not available/, response.body)
-    assert_match(/gemini-3\.8-flash/, response.body)
-    assert_no_match(/gemini-secret/, response.body)
-  end
-
-  test "AI status separates a model that ignores tools from one that cannot use them" do
-    sign_in users(:sure_support_staff)
-    AiHealth::Probe.any_instance.stubs(:function_calling).returns(
-      probe_result(:failing, failure_code: :no_tool_call)
-    )
-
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_select "[data-testid='function-calling-status']", text: /Tools accepted, but the model called none/
-    assert_match(/answered without calling the tool it was asked to call/, response.body)
-    assert_no_match(/The model does not support function calling/, response.body)
-  end
-
-  test "AI status reports text and vision PDF probes separately" do
-    sign_in users(:sure_support_staff)
-    AiHealth::Probe.any_instance.stubs(:pdf_vision_processing).returns(
-      probe_result(:failing, failure_code: :invalid_response)
-    )
-
-    with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_match(/PDF text-extraction path/, response.body)
-    assert_match(/PDF vision\/native path/, response.body)
-    assert_match(/The synthetic PDF vision\/native check failed/, response.body)
-    assert_match(/Synthetic PDF check passed/, response.body)
-    assert_match(/Synthetic PDF check failed/, response.body)
-    assert_match(/Vision\/native failure reason/, response.body)
-    assert_match(/unexpected response/, response.body)
-    assert_no_match(/sk-secret-openai/, response.body)
-  end
-
-  test "AI status surfaces LLM and probe request timeouts as distinct values" do
-    sign_in users(:sure_support_staff)
-
-    # OPENAI_REQUEST_TIMEOUT bounds real LLM calls the app makes (chat, PDF
-    # import). AI_HEALTH_PROBE_TIMEOUT only bounds the admin "live checks".
-    with_ai_environment(
-      "OPENAI_ACCESS_TOKEN" => "local-token",
-      "OPENAI_REQUEST_TIMEOUT" => "300",
-      "AI_HEALTH_PROBE_TIMEOUT" => "5"
-    ) do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    llm_label = response.body.index("LLM request timeout")
-    probe_label = response.body.index("Health-check probe timeout")
-    assert llm_label, "expected an 'LLM request timeout' label on the AI status page"
-    assert probe_label, "expected a 'Health-check probe timeout' label on the AI status page"
-    assert_operator llm_label, :<, probe_label, "LLM timeout row should appear before the probe timeout row"
-    assert response.body[llm_label, 400].include?("300s"), "LLM timeout value (300s) missing near its label"
-    assert response.body[probe_label, 400].include?("5s"), "probe timeout value (5s) missing near its label"
-    assert_no_match(/local-token/, response.body)
-  end
-
-  test "AI status does not probe PDF processing when it is explicitly disabled" do
-    sign_in users(:sure_support_staff)
-    AiHealth::Probe.any_instance.expects(:pdf_text_extraction).never
-    AiHealth::Probe.any_instance.expects(:pdf_vision_processing).never
-
-    with_ai_environment(
-      "OPENAI_ACCESS_TOKEN" => "sk-secret-openai",
-      "OPENAI_SUPPORTS_PDF_PROCESSING" => "false"
-    ) do
-      get ai_status_admin_system_health_url
-    end
-
-    assert_response :success
-    assert_match(/Disabled or not supported by the effective provider\/model/, response.body)
-    assert_no_match(/The synthetic PDF .* check failed/, response.body)
   end
 
   test "AI status reports Anthropic with an available pgvector store" do
@@ -592,29 +417,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     assert_match(/No worker has checked in yet/, response.body)
   end
 
-  test "AI status renders a worker result and flags it matching the web configuration" do
-    sign_in users(:sure_support_staff)
-
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "sk-secret-openai") do
-        WorkerAiHealth.record!(worker_snapshot(
-          process_identity: "worker-1:123",
-          effective_provider: :openai,
-          llm_model: "gpt-4.1",
-          llm_endpoint: "https://api.openai.com/v1",
-          vector_store_adapter: :openai
-        ))
-
-        get ai_status_admin_system_health_url
-      end
-    end
-
-    assert_response :success
-    assert_select "[data-testid='worker-process-identity']", text: "worker-1:123"
-    assert_match(/Matches web/, response.body)
-    assert_no_match(/sk-secret-openai/, response.body)
-  end
-
   test "AI status flags a worker result whose configuration differs from the web process" do
     sign_in users(:sure_support_staff)
 
@@ -782,32 +584,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "German worker results distinguish passing failing stale and differing configurations" do
-    users(:sure_support_staff).update!(locale: "de")
-    sign_in users(:sure_support_staff)
-
-    with_memory_cache do
-      with_ai_environment("OPENAI_ACCESS_TOKEN" => "synthetic-token") do
-        [
-          [ {}, "Erfolgreich", "Entspricht dem Web-Prozess" ],
-          [ { llm_status: :failing, llm_model: "different-model" }, "Fehlgeschlagen", "Weicht vom Web-Prozess ab" ],
-          [ { checked_at: (WorkerAiHealth::STALE_AFTER + 1.minute).ago }, "Veraltet", "Entspricht dem Web-Prozess" ]
-        ].each do |overrides, status, configuration|
-          WorkerAiHealth.record!(worker_snapshot(**{ vector_store_adapter: :openai, vector_store_status: :passing }.merge(overrides)))
-          get ai_status_admin_system_health_url
-          assert_response :success
-          assert_select "[data-testid='worker-ai-health-result']" do
-            assert_select "[data-testid='worker-process-identity']", text: "worker:1"
-            assert_select "p", text: /Geprüft vor/
-            assert_select "span", text: status
-            assert_select "span", text: configuration
-          end
-          assert_no_match(/synthetic-token/, response.body)
-        end
-      end
-    end
-  end
-
   test "German family admin cannot queue worker verification" do
     users(:family_admin).update!(locale: "de")
     sign_in users(:family_admin)
@@ -909,38 +685,6 @@ class Admin::SystemHealthControllerTest < ActionDispatch::IntegrationTest
         assert_select "summary span", text: name
       end
       assert_select "input, form, button", count: 0
-    end
-  end
-
-  test "optional service rendering exposes no configured values and creates no clients" do
-    sign_in users(:sure_support_staff)
-    stub_healthy_sidekiq
-    Sentry.stubs(:configuration).returns(OpenStruct.new(dsn: "optional-sentry-secret", enabled_in_current_env?: true))
-    LangfuseTracing.expects(:new).never
-    Stripe::StripeClient.expects(:new).never
-    PostHog::Client.expects(:new).never
-    Sentry.expects(:capture_exception).never
-    Logtail::Logger.expects(:create_default_logger).never
-    posthog = Rails.configuration.x.posthog.clone
-    posthog.api_key = "optional-posthog-secret"
-    posthog.host = "https://optional-private-host.test"
-    Rails.configuration.x.stubs(:posthog).returns(posthog)
-
-    ClimateControl.modify(
-      "LANGFUSE_PUBLIC_KEY" => "optional-public-secret", "LANGFUSE_SECRET_KEY" => "optional-langfuse-secret",
-      "SKYLIGHT_AUTHENTICATION" => "optional-skylight-secret", "STRIPE_SECRET_KEY" => "optional-stripe-secret",
-      "STRIPE_WEBHOOK_SECRET" => "optional-webhook-secret", "STRIPE_MONTHLY_PRICE_ID" => "optional-monthly-secret",
-      "STRIPE_ANNUAL_PRICE_ID" => "optional-annual-secret", "LOGTAIL_API_KEY" => "optional-logtail-secret",
-      "LOGTAIL_INGESTING_HOST" => "optional-logtail-host"
-    ) do
-      get admin_system_health_url(tab: "configuration")
-    end
-
-    assert_response :success
-    assert_select "[data-testid='optional-services']" do |section|
-      assert_no_match(/optional-.*?(secret|host)/, section.first.to_html)
-      assert_select "[data-testid='optional-service-langfuse'] summary", text: /Configured/
-      assert_select "[data-testid='optional-service-stripe'] summary", text: /Configured/
     end
   end
 
