@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1690,6 +1690,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_170000) do
     t.index ["status"], name: "index_lunchflow_items_on_status"
   end
 
+  create_table "market_closes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "security_id", null: false
+    t.date "date", null: false
+    t.decimal "price", precision: 19, scale: 4, null: false
+    t.string "currency", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["security_id", "date"], name: "index_market_closes_on_security_id_and_date", unique: true
+    t.index ["security_id"], name: "index_market_closes_on_security_id"
+  end
+
   create_table "merchants", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "color"
     t.datetime "created_at", null: false
@@ -3111,6 +3122,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_170000) do
   add_foreign_key "llm_usages", "families"
   add_foreign_key "lunchflow_accounts", "lunchflow_items"
   add_foreign_key "lunchflow_items", "families"
+  add_foreign_key "market_closes", "securities", on_delete: :cascade
   add_foreign_key "merchants", "families"
   add_foreign_key "mercury_accounts", "mercury_items"
   add_foreign_key "mercury_items", "families"

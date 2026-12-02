@@ -18,6 +18,17 @@
             </span>
           </div>
         <% end %>
+
+        <% today = investment_statement.day_change %>
+        <% if today %>
+          <div class="flex items-center gap-2 text-sm">
+            <span class="text-secondary"><%= t(".today") %>:</span>
+            <span class="font-medium privacy-sensitive" style="color: <%= today.color %>">
+              <%= today.value.negative? ? "" : "+" %><%= format_money(today.value) %>
+              (<%= today.percent_formatted %>)
+            </span>
+          </div>
+        <% end %>
       </div>
     </div>
 
@@ -29,6 +40,8 @@
           [ "name", t(".holding"), "left" ],
           [ "weight", t(".weight"), "right" ],
           [ "value", t(".value"), "right" ],
+          [ "day_pct", t(".day_change_percent"), "right" ],
+          [ "day", t(".day_change_amount"), "right" ],
           [ "cost", t(".cost_basis"), "right" ],
           [ "return_pct", t(".return_percent"), "right" ],
           [ "return", t(".return_amount"), "right" ]
@@ -60,11 +73,14 @@
             <tbody class="font-medium" data-table-sort-target="body">
               <% positions.each do |position| %>
                 <% ret = position.trend %>
+                <% day = position.day_change %>
                 <% subtitle = position.name != position.ticker ? position.name : position.accounts.map(&:name).join(", ") %>
                 <tr class="border-t border-secondary first:border-t-0"
                     data-sort-name="<%= position.ticker %>"
                     data-sort-weight="<%= position.weight.to_f %>"
                     data-sort-value="<%= position.amount.amount.to_f %>"
+                    data-sort-day_pct="<%= day&.percent&.to_f %>"
+                    data-sort-day="<%= day&.value&.amount&.to_f %>"
                     data-sort-cost="<%= ret&.previous&.amount&.to_f %>"
                     data-sort-return_pct="<%= ret&.percent&.to_f %>"
                     data-sort-return="<%= ret&.value&.amount&.to_f %>">
@@ -85,6 +101,8 @@
                   </td>
                   <td class="px-3 py-2.5 text-right tabular-nums text-secondary"><%= number_to_percentage(position.weight || 0, precision: 1) %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(position.amount) %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="<%= "color: #{day.color}" if day %>"><%= day ? day.percent_formatted : "—" %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="<%= "color: #{day.color}" if day %>"><%= day ? format_money(day.value) : "—" %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums text-secondary privacy-sensitive"><%= ret ? format_money(ret.previous) : "—" %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="<%= "color: #{ret.color}" if ret %>"><%= ret ? ret.percent_formatted : "—" %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="<%= "color: #{ret.color}" if ret %>"><%= ret ? format_money(ret.value) : "—" %></td>
@@ -106,13 +124,20 @@
                   <td class="px-3 py-2.5 <%= sticky %>"><%= t(".cash_and_other") %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums"><%= number_to_percentage(portfolio.positive? ? rest / portfolio * 100 : 0, precision: 1) %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(Money.new(rest, currency)) %></td>
-                  <td colspan="3"></td>
+                  <td colspan="5"></td>
                 </tr>
               <% end %>
               <tr class="font-medium border-t border-secondary">
                 <td class="px-3 py-2.5 <%= sticky %>"><%= t(".total", count: positions.size) %></td>
                 <td class="px-3 py-2.5 text-right tabular-nums text-secondary">100%</td>
                 <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(Money.new(portfolio, currency)) %></td>
+                <% if (today_total = investment_statement.day_change) %>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="color: <%= today_total.color %>"><%= today_total.percent_formatted %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="color: <%= today_total.color %>"><%= format_money(today_total.value) %></td>
+                <% else %>
+                  <td class="px-3 py-2.5 text-right tabular-nums text-secondary">—</td>
+                  <td class="px-3 py-2.5 text-right tabular-nums text-secondary">—</td>
+                <% end %>
                 <td class="px-3 py-2.5 text-right tabular-nums text-secondary privacy-sensitive"><%= format_money(Money.new(cost, currency)) %></td>
                 <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive <%= gain_color %>"><%= cost.positive? ? number_to_percentage(gain / cost * 100, precision: 1) : "—" %></td>
                 <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive <%= gain_color %>"><%= format_money(Money.new(gain, currency)) %></td>

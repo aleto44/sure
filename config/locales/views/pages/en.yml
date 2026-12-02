@@ -140,6 +140,9 @@ en:
       investment_summary:
         title: "Investments"
         total_return: "Total Return"
+        today: Today
+        day_change_percent: Day %
+        day_change_amount: Day $
         holding: "Holding"
         weight: "Weight"
         value: "Value"

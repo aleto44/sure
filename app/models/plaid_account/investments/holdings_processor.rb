@@ -11,6 +11,7 @@ class PlaidAccount::Investments::HoldingsProcessor
       next unless resolved_security_result.security.present?
 
       security = resolved_security_result.security
+      MarketClose.record_from_plaid(security: security, plaid_security: plaid_securities[plaid_holding["security_id"]])
 
       # Parse quantity and price into BigDecimal for proper arithmetic
       quantity_bd = parse_decimal(plaid_holding["quantity"])
@@ -57,6 +58,10 @@ class PlaidAccount::Investments::HoldingsProcessor
 
     def holdings
       plaid_account.raw_holdings_payload&.[]("holdings") || []
+    end
+
+    def plaid_securities
+      @plaid_securities ||= (plaid_account.raw_holdings_payload&.[]("securities") || []).index_by { |s| s["security_id"] }
     end
 
     def parse_decimal(value)

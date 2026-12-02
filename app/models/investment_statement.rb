@@ -122,7 +122,8 @@ class InvestmentStatement
         amount: Money.new(value, family.currency),
         weight: (value / total * 100).round(2),
         trend: combined_holding_trend(holdings),
-        accounts: holdings.map(&:account).uniq
+        accounts: holdings.map(&:account).uniq,
+        day_change: combined_day_change(holdings)
       )
     end
   end
@@ -263,25 +264,11 @@ class InvestmentStatement
     )
   end
 
-  # Day change across portfolio, summed in family currency
+  # The portfolio's change on the day, from the holdings that have one (see
+  # DayChange). previous is what those holdings were worth at the last close,
+  # so the percentage is theirs, not diluted by holdings without a day change.
   def day_change
-    changes = current_holdings.to_a.filter_map do |h|
-      t = h.day_change
-      next nil unless t
-      curr = t.current.is_a?(Money) ? t.current.amount : t.current
-      prev = t.previous.is_a?(Money) ? t.previous.amount : t.previous
-      [
-        convert_to_family_currency(curr, h.currency),
-        convert_to_family_currency(prev, h.currency)
-      ]
-    end
-
-    return nil if changes.empty?
-
-    Trend.new(
-      current: Money.new(changes.sum { |c, _| c }, family.currency),
-      previous: Money.new(changes.sum { |_, p| p }, family.currency)
-    )
+    combined_day_change(current_holdings.to_a)
   end
 
   # Investment accounts
@@ -313,6 +300,21 @@ class InvestmentStatement
     # `Money * numeric` preserves the source currency — so multiplying a
     # foreign-currency Money by a rate would FX-scale the amount but keep the
     # wrong currency label, corrupting downstream sums.
+    def day_changes
+      @day_changes ||= InvestmentStatement::DayChange.new(current_holdings)
+    end
+
+    def combined_day_change(holdings)
+      changes = holdings.filter_map do |h|
+        c = day_changes.for(h)
+        c && [ convert_to_family_currency(c.amount, h.currency), convert_to_family_currency(c.previous, h.currency) ]
+      end
+      return nil if changes.empty?
+
+      previous = changes.sum(&:last)
+      Trend.new(current: Money.new(previous + changes.sum(&:first), family.currency), previous: Money.new(previous, family.currency))
+    end
+
     def convert_to_family_currency(amount, from_currency)
       return amount if amount.nil?
       numeric = amount.is_a?(Money) ? amount.amount : amount
@@ -341,7 +343,7 @@ class InvestmentStatement
       def amount_money = amount
     end
 
-    Position = Data.define(:security, :qty, :price, :amount, :weight, :trend, :accounts) do
+    Position = Data.define(:security, :qty, :price, :amount, :weight, :trend, :accounts, :day_change) do
       def ticker = security.ticker
       def name = security.name.presence || ticker
       def cost_basis = trend&.previous

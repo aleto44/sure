@@ -70,6 +70,26 @@ class PlaidAccount::Investments::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal Date.current, holdings.second.date
   end
 
+  test "records the previous close of stocks and ETFs, but not mutual funds" do
+    @plaid_account.update!(raw_holdings_payload: {
+      securities: [
+        { "security_id" => "stock", "type" => "equity", "close_price" => 50.5, "close_price_as_of" => "2026-06-01", "iso_currency_code" => "USD" },
+        { "security_id" => "fund", "type" => "mutual fund", "close_price" => 20, "close_price_as_of" => "2026-06-01", "iso_currency_code" => "USD" }
+      ],
+      holdings: [
+        { "security_id" => "stock", "quantity" => 1, "institution_price" => 51, "iso_currency_code" => "USD", "institution_price_as_of" => "2026-06-02" },
+        { "security_id" => "fund", "quantity" => 1, "institution_price" => 21, "iso_currency_code" => "USD", "institution_price_as_of" => "2026-06-02" }
+      ],
+      transactions: []
+    })
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "stock").returns(OpenStruct.new(security: securities(:aapl), cash_equivalent?: false, brokerage_cash?: false))
+    @security_resolver.stubs(:resolve).with(plaid_security_id: "fund").returns(OpenStruct.new(security: securities(:msft), cash_equivalent?: false, brokerage_cash?: false))
+
+    PlaidAccount::Investments::HoldingsProcessor.new(@plaid_account, security_resolver: @security_resolver).process
+
+    assert_equal [ [ securities(:aapl).id, Date.new(2026, 6, 1), 50.5 ] ], MarketClose.pluck(:security_id, :date, :price)
+  end
+
   # Plaid does not delete future holdings because it doesn't support holdings deletion
   # (PlaidAdapter#can_delete_holdings? returns false). This test verifies that future
   # holdings are NOT deleted when processing Plaid holdings data.
