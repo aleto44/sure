@@ -691,6 +691,23 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 2, totals.trades_count
   end
 
+  test "positions lists every holding with its cost basis and return" do
+    account = create_investment_account(balance: 5000, currency: "USD")
+    (1..7).each do |i|
+      security = Security.create!(ticker: "POS#{i}", name: "Position #{i}")
+      Holding.create!(account: account, security: security, date: Date.current,
+                      qty: 1, price: 100 * i, amount: 100 * i, currency: "USD", cost_basis: 50 * i)
+    end
+
+    positions = @statement.positions
+
+    assert_equal 7, positions.size
+    assert_equal "POS7", positions.first.ticker
+    assert_equal Money.new(350, "USD"), positions.first.cost_basis
+    assert_equal Money.new(350, "USD"), positions.first.trend.value
+    assert_equal [ account ], positions.first.accounts
+  end
+
   test "current_holdings memoizes so repeated dashboard-style calls issue a single query" do
     account = create_investment_account(balance: 2100, currency: "USD")
     security = Security.create!(ticker: "AAPL", name: "Apple")
@@ -704,10 +721,11 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       @statement.current_holdings
       @statement.top_holdings(limit: 5)
       @statement.allocation
+      @statement.positions
       @statement.day_change
     end
 
-    holdings_queries = queries.grep(/MAX\(provider_holdings\.updated_at::date\)/)
+    holdings_queries = queries.grep(/MAX\(provider_holdings\.updated_at\)/)
     assert_equal 1, holdings_queries.size,
       "current_holdings should only run its holdings query once per instance, not once per caller"
   end

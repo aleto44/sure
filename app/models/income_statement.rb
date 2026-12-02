@@ -150,6 +150,17 @@ class IncomeStatement
     daily_expense_by_category(period).map(&:category_id).uniq
   end
 
+  # Per-day, per-category expense rows (category_id is where the spending is
+  # filed: a subcategory, a top-level category, or nil for uncategorized),
+  # narrowed like daily_expense_series by `category_ids`.
+  def daily_expense_rows(period:, category_ids: nil)
+    rows = daily_expense_by_category(period)
+    return rows if category_ids.nil?
+
+    matches = expense_category_matcher(category_ids)
+    rows.select { |row| matches.call(row.category_id) }
+  end
+
   def totals_for(period, account_ids: nil)
     scope = family.transactions.visible.excluding_pending.in_period(period)
     scope = scope.where(entries: { account_id: account_ids }) if account_ids.present?

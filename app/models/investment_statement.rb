@@ -102,6 +102,31 @@ class InvestmentStatement
       end
   end
 
+  # Every position (a security rolled up across accounts), largest first, with
+  # what the dashboard's holdings table shows: shares, price, value, weight,
+  # cost basis and return (from holdings with a known cost basis), and the
+  # accounts holding it. Money is in the family currency.
+  def positions
+    rolled_up = holdings_rolled_up_by_security
+    holdings_total = rolled_up.sum { |_, value, _| value }
+    return [] if holdings_total.zero?
+
+    total = weight_denominator(holdings_total)
+
+    rolled_up.map do |security, value, holdings|
+      qty = holdings.sum(&:qty)
+      Position.new(
+        security: security,
+        qty: qty,
+        price: qty.zero? ? nil : Money.new(value / qty, family.currency),
+        amount: Money.new(value, family.currency),
+        weight: (value / total * 100).round(2),
+        trend: combined_holding_trend(holdings),
+        accounts: holdings.map(&:account).uniq
+      )
+    end
+  end
+
   # Portfolio allocation by security (rolled up across accounts). Shares the
   # weight denominator with top_holdings so the same security never reports two
   # different percentages. Weights therefore sum to the invested share of the
@@ -314,6 +339,12 @@ class InvestmentStatement
       def ticker = security.ticker
       def name = security.name.presence || ticker
       def amount_money = amount
+    end
+
+    Position = Data.define(:security, :qty, :price, :amount, :weight, :trend, :accounts) do
+      def ticker = security.ticker
+      def name = security.name.presence || ticker
+      def cost_basis = trend&.previous
     end
 
     # Groups current holdings by security and sums family-currency value.

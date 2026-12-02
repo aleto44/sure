@@ -4,10 +4,6 @@
   <div id="investment-summary" class="space-y-4">
     <div class="flex justify-between gap-4 px-4">
       <div class="space-y-2">
-        <div class="flex items-center gap-2">
-          <h2 class="text-lg font-medium"><%= t(".title") %></h2>
-        </div>
-
         <p class="text-primary text-3xl font-medium privacy-sensitive">
           <%= format_money(investment_statement.portfolio_value_money) %>
         </p>
@@ -25,59 +21,104 @@
       </div>
     </div>
 
-    <% holdings = investment_statement.top_holdings(limit: 5) %>
-    <% if holdings.any? %>
-      <div class="bg-container-inset rounded-xl p-1 mx-4 overflow-x-auto">
-        <div class="rounded-lg shadow-border-xs bg-container overflow-hidden">
-        <table class="w-full">
-          <thead class="bg-container-inset">
-            <tr class="uppercase text-xs font-medium text-secondary">
-              <th class="px-4 py-2 text-left font-medium"><%= t(".holding") %></th>
-              <th class="px-4 py-2 text-right font-medium"><%= t(".weight") %></th>
-              <th class="px-4 py-2 text-right font-medium"><%= t(".value") %></th>
-              <th class="px-4 py-2 text-right font-medium"><%= t(".return") %></th>
-            </tr>
-          </thead>
-          <tbody class="font-medium text-sm">
-            <% holdings.each_with_index do |holding, idx| %>
-              <tr class="<%= idx < holdings.size - 1 ? "table-divider" : "" %>">
-                <td class="p-4">
-                  <div class="flex items-center gap-3">
-                    <% if holding.security.logo_url.present? %>
-                      <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 rounded-full border border-secondary">
-                    <% else %>
-                      <div class="w-8 h-8 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary">
-                        <%= holding.ticker.to_s.first(2).presence || "—" %>
-                      </div>
-                    <% end %>
-                    <div class="max-w-32">
-                      <p class="font-medium truncate"><%= holding.ticker %></p>
-                      <p class="text-xs text-secondary"><%= truncate(holding.name, length: 20) %></p>
-                    </div>
-                  </div>
-                </td>
-
-                <td class="p-4 text-right text-secondary privacy-sensitive">
-                  <%= number_to_percentage(holding.weight || 0, precision: 1) %>
-                </td>
-
-                <td class="p-4 text-right privacy-sensitive">
-                  <%= format_money(holding.amount_money) %>
-                </td>
-
-                <td class="p-4 text-right">
-                  <% if holding.trend %>
-                    <span class="privacy-sensitive" style="color: <%= holding.trend.color %>">
-                      <%= holding.trend.percent_formatted %>
-                    </span>
-                  <% else %>
-                    <span class="text-secondary">-</span>
-                  <% end %>
-                </td>
+    <% positions = investment_statement.positions %>
+    <% if positions.any? %>
+      <%
+        # [key, label, align]; `name` sorts as text, the rest as numbers.
+        columns = [
+          [ "name", t(".holding"), "left" ],
+          [ "weight", t(".weight"), "right" ],
+          [ "value", t(".value"), "right" ],
+          [ "cost", t(".cost_basis"), "right" ],
+          [ "return_pct", t(".return_percent"), "right" ],
+          [ "return", t(".return_amount"), "right" ]
+        ]
+        sticky = "sticky left-0 z-10 bg-container shadow-[1px_0_0_var(--color-alpha-black-100)]"
+        with_basis = positions.select(&:trend)
+      %>
+      <div class="mx-4 rounded-xl bg-container-inset p-1">
+        <%# Scrolls sideways on narrow screens; the Holding column stays put so
+            every row keeps its name. touch-pan-x keeps the page's vertical
+            scroll from fighting the table's. %>
+        <div class="table-scroll rounded-lg shadow-border-xs [--table-scroll-bg:var(--color-container)] overscroll-x-contain"
+          data-controller="table-sort" data-table-sort-key-value="value" data-table-sort-direction-value="desc">
+          <table class="w-full min-w-max text-sm">
+            <thead>
+              <tr class="text-xs font-medium text-secondary uppercase">
+                <% columns.each_with_index do |(key, label, align), i| %>
+                  <th scope="col" class="px-3 py-2 font-medium bg-container-inset whitespace-nowrap text-<%= align %> <%= "#{sticky} !bg-container-inset" if i.zero? %>"
+                      aria-sort="<%= key == "value" ? "descending" : "none" %>">
+                    <button type="button" class="inline-flex items-center gap-1 uppercase hover:text-primary <%= "flex-row-reverse" if align == "right" %>"
+                      data-table-sort-target="header" data-action="table-sort#sort" data-table-sort-key-param="<%= key %>">
+                      <span><%= label %></span>
+                      <%= icon("chevron-down", size: "xs", class: class_names("transition-transform", invisible: key != "value"), data: { sort_indicator: true }) %>
+                    </button>
+                  </th>
+                <% end %>
               </tr>
-            <% end %>
-          </tbody>
-        </table>
+            </thead>
+            <tbody class="font-medium" data-table-sort-target="body">
+              <% positions.each do |position| %>
+                <% ret = position.trend %>
+                <% subtitle = position.name != position.ticker ? position.name : position.accounts.map(&:name).join(", ") %>
+                <tr class="border-t border-secondary first:border-t-0"
+                    data-sort-name="<%= position.ticker %>"
+                    data-sort-weight="<%= position.weight.to_f %>"
+                    data-sort-value="<%= position.amount.amount.to_f %>"
+                    data-sort-cost="<%= ret&.previous&.amount&.to_f %>"
+                    data-sort-return_pct="<%= ret&.percent&.to_f %>"
+                    data-sort-return="<%= ret&.value&.amount&.to_f %>">
+                  <td class="px-3 py-2.5 <%= sticky %>">
+                    <div class="flex items-center gap-2.5">
+                      <% if position.security.logo_url.present? %>
+                        <img src="<%= position.security.logo_url %>" alt="" class="w-7 h-7 rounded-full border border-secondary shrink-0">
+                      <% else %>
+                        <div class="w-7 h-7 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary shrink-0">
+                          <%= position.ticker.to_s.first(2).presence || "—" %>
+                        </div>
+                      <% end %>
+                      <div class="min-w-0 max-w-28 sm:max-w-40">
+                        <p class="truncate"><%= position.ticker %></p>
+                        <p class="text-xs text-secondary font-normal truncate" title="<%= subtitle %>"><%= subtitle %></p>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="px-3 py-2.5 text-right tabular-nums text-secondary"><%= number_to_percentage(position.weight || 0, precision: 1) %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(position.amount) %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums text-secondary privacy-sensitive"><%= ret ? format_money(ret.previous) : "—" %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="<%= "color: #{ret.color}" if ret %>"><%= ret ? ret.percent_formatted : "—" %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive" style="<%= "color: #{ret.color}" if ret %>"><%= ret ? format_money(ret.value) : "—" %></td>
+                </tr>
+              <% end %>
+            </tbody>
+            <tfoot class="border-t border-primary">
+              <% currency = Current.family.currency %>
+              <% holdings_value = positions.sum { |p| p.amount.amount } %>
+              <% portfolio = investment_statement.portfolio_value.to_d %>
+              <% rest = portfolio - holdings_value %>
+              <% cost = with_basis.sum { |p| p.trend.previous.amount } %>
+              <% gain = with_basis.sum { |p| p.trend.value.amount } %>
+              <% gain_color = gain.negative? ? "text-destructive" : "text-success" %>
+              <% if rest.abs >= 0.01 %>
+                <%# Cash, and accounts that report a balance but no holdings, so
+                    the total below is the portfolio value shown above. %>
+                <tr class="text-secondary">
+                  <td class="px-3 py-2.5 <%= sticky %>"><%= t(".cash_and_other") %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums"><%= number_to_percentage(portfolio.positive? ? rest / portfolio * 100 : 0, precision: 1) %></td>
+                  <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(Money.new(rest, currency)) %></td>
+                  <td colspan="3"></td>
+                </tr>
+              <% end %>
+              <tr class="font-medium border-t border-secondary">
+                <td class="px-3 py-2.5 <%= sticky %>"><%= t(".total", count: positions.size) %></td>
+                <td class="px-3 py-2.5 text-right tabular-nums text-secondary">100%</td>
+                <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(Money.new(portfolio, currency)) %></td>
+                <td class="px-3 py-2.5 text-right tabular-nums text-secondary privacy-sensitive"><%= format_money(Money.new(cost, currency)) %></td>
+                <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive <%= gain_color %>"><%= cost.positive? ? number_to_percentage(gain / cost * 100, precision: 1) : "—" %></td>
+                <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive <%= gain_color %>"><%= format_money(Money.new(gain, currency)) %></td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
     <% end %>

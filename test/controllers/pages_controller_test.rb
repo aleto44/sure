@@ -158,8 +158,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   test "update_section_hidden keeps the dashboard's view params and focuses the changed widget" do
     view_params = {
       start_date: "2026-08-01", end_date: "2026-08-31",
-      money_flow_month: "2026-07-01", money_flow_account_ids: [ accounts(:depository).id ],
-      spending_month: "2026-06-01", spending_category_ids: [ categories(:food_and_drink).id ]
+      money_flow_account_ids: [ accounts(:depository).id ],
+      spending_category_ids: [ categories(:food_and_drink).id ]
     }
 
     patch dashboard_section_hidden_path("net_worth_chart"), params: view_params.merge(hidden: true)
@@ -168,55 +168,47 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "customize mode carries the dashboard's view params through its links and buttons" do
-    get root_path(customize: true, start_date: "2026-08-01", end_date: "2026-08-31", spending_month: "2026-06-01")
+    get root_path(customize: true, start_date: "2026-08-01", end_date: "2026-08-31")
 
-    assert_select "a[href='#{root_path(start_date: "2026-08-01", end_date: "2026-08-31", spending_month: "2026-06-01")}']", text: I18n.t("pages.dashboard.customize.done")
-    assert_select "form[action='#{dashboard_section_hidden_path("balance_sheet")}'] input[name='spending_month'][value='2026-06-01']"
+    assert_select "a[href='#{root_path(start_date: "2026-08-01", end_date: "2026-08-31")}']", text: I18n.t("pages.dashboard.customize.done")
+    assert_select "form[action='#{dashboard_section_hidden_path("balance_sheet")}'] input[name='start_date'][value='2026-08-01']"
   end
 
   test "customize mode carries the spending trend category filter through its links and buttons" do
     category = categories(:food_and_drink)
-    get root_path(customize: true, spending_month: "2026-06-01", spending_category_ids: [ category.id ])
+    get root_path(customize: true, spending_category_ids: [ category.id ])
 
-    assert_select "a[href='#{root_path(spending_month: "2026-06-01", spending_category_ids: [ category.id ])}']", text: I18n.t("pages.dashboard.customize.done")
+    assert_select "a[href='#{root_path(spending_category_ids: [ category.id ])}']", text: I18n.t("pages.dashboard.customize.done")
     assert_select "form[action='#{dashboard_section_hidden_path("balance_sheet")}'] input[name='spending_category_ids[]'][value='#{category.id}']"
   end
 
-  test "each dashboard control keeps the other widgets' months and filters" do
+  test "each dashboard control keeps the other widgets' filters and the range" do
     account = accounts(:depository)
     category = categories(:food_and_drink)
-    # Relative months, so each stays inside the widgets' 12-month menus.
-    money_flow_month, spending_month, other_month = (1..3).map { |i| i.months.ago.beginning_of_month.to_date.iso8601 }
     view_params = {
       start_date: "2026-08-01", end_date: "2026-08-31",
-      money_flow_month: money_flow_month, money_flow_account_ids: [ account.id ],
-      spending_month: spending_month, spending_category_ids: [ category.id ]
+      money_flow_account_ids: [ account.id ],
+      spending_category_ids: [ category.id ]
     }
 
     get root_path(view_params)
     assert_response :ok
 
-    # Applying money flow's account filter keeps the spending trend's state
-    # (and the custom period); its own accounts come from the checkboxes.
+    # Applying money flow's account filter keeps the spending trend's filter
+    # (and the custom range); its own accounts come from the checkboxes.
     assert_select "#money-flow-section form input[type='hidden'][name='spending_category_ids[]'][value='#{category.id}']"
-    assert_select "#money-flow-section form input[type='hidden'][name='spending_month'][value='#{spending_month}']"
     assert_select "#money-flow-section form input[type='hidden'][name='start_date'][value='2026-08-01']"
     assert_select "#money-flow-section form input[type='hidden'][name='money_flow_account_ids[]']", count: 0
 
     # ...and the other way round.
     assert_select "#spending-trend-section form input[type='hidden'][name='money_flow_account_ids[]'][value='#{account.id}']"
-    assert_select "#spending-trend-section form input[type='hidden'][name='money_flow_month'][value='#{money_flow_month}']"
     assert_select "#spending-trend-section form input[type='hidden'][name='spending_category_ids[]']", count: 0
 
-    # Month links keep the other widget's state too.
-    money_flow_link = dashboard_link_params("#money-flow-section a[href*='money_flow_month=#{other_month}']")
-    assert_equal [ category.id ], money_flow_link["spending_category_ids"]
-    assert_equal spending_month, money_flow_link["spending_month"]
-    spending_link = dashboard_link_params("#spending-trend-section a[href*='spending_month=#{other_month}']")
-    assert_equal [ account.id ], spending_link["money_flow_account_ids"]
-    assert_equal money_flow_month, spending_link["money_flow_month"]
+    # The custom range form keeps every widget's filters.
+    assert_select "form#range-bar-custom input[type='hidden'][name='money_flow_account_ids[]'][value='#{account.id}']"
+    assert_select "form#range-bar-custom input[type='hidden'][name='spending_category_ids[]'][value='#{category.id}']"
 
-    # Picking a preset period keeps every widget's state but drops the custom range.
+    # Picking a preset range keeps every widget's filters but drops the custom range.
     period_link = dashboard_link_params("a[href*='period=last_90_days']")
     assert_equal [ account.id ], period_link["money_flow_account_ids"]
     assert_equal [ category.id ], period_link["spending_category_ids"]
@@ -440,27 +432,51 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller='bar-chart']"
   end
 
-  test "dashboard scopes money flow widget to selected month and accounts" do
+  test "dashboard money flow widget shows one bar per month of the dashboard range, scoped to the picked accounts" do
     # Dedicated account (rather than @family.accounts.first) so fixture
     # transactions on other accounts can't skew the computed totals.
     account = @family.accounts.create!(name: "Money Flow Test Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    selected_month = 1.month.ago.beginning_of_month.to_date
-    create_transaction(account: account, name: "Groceries", amount: 50, date: selected_month + 1.day)
-    create_transaction(account: account, name: "Paycheck", amount: -200, date: selected_month + 2.days)
+    first_month = 3.months.ago.beginning_of_month.to_date
+    last_month = 1.month.ago.beginning_of_month.to_date
+    create_transaction(account: account, name: "Groceries", amount: 50, date: last_month + 1.day)
+    create_transaction(account: account, name: "Paycheck", amount: -200, date: last_month + 2.days)
 
     get root_path, params: {
-      money_flow_month: selected_month.iso8601,
+      start_date: (first_month + 14.days).iso8601, end_date: last_month.end_of_month.iso8601,
       money_flow_account_ids: [ account.id ]
     }
 
     assert_response :ok
     bars = money_flow_bars
 
-    assert_equal 6, bars.size
-    highlighted = bars.find { |bar| bar["highlighted"] }
-    assert_equal selected_month.iso8601, highlighted["date"]
-    assert_equal 50.0, highlighted["expense"]
-    assert_equal 200.0, highlighted["income"]
+    assert_equal 3, bars.size
+    # The first month is clipped to the range, so the bars add up to it.
+    assert_equal (first_month + 14.days).iso8601, bars.first["start_date"]
+    assert bars.first["partial"]
+    assert_equal last_month.iso8601, bars.last["start_date"]
+    assert_equal 50.0, bars.last["expense"]
+    assert_equal 200.0, bars.last["income"]
+    assert_not bars.last["partial"]
+  end
+
+  test "money flow summary shows a month's totals and the categories behind them" do
+    account = @family.accounts.create!(name: "Money Flow Summary Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
+    month = 1.month.ago.beginning_of_month.to_date
+    food = @family.categories.create!(name: "Money Flow Food")
+    create_transaction(account: account, name: "Groceries", amount: 50, date: month + 1.day, category: food)
+    create_transaction(account: account, name: "Paycheck", amount: -200, date: month + 2.days)
+
+    get dashboard_money_flow_path, params: {
+      start_date: month.iso8601, end_date: month.end_of_month.iso8601, month: 1, money_flow_account_ids: [ account.id ]
+    }
+
+    assert_response :ok
+    assert_select "turbo-frame#money_flow_summary" do
+      assert_select "p", text: I18n.l(month, format: :month_year).capitalize
+      assert_select "*", text: money_text(150)
+      assert_select "a[href*='#{CGI.escape("q[categories][]")}=Money+Flow+Food']", text: /#{Regexp.escape(money_text(50))}/
+      assert_select "button", text: I18n.t("pages.dashboard.money_flow_summary.whole_range")
+    end
   end
 
   test "dashboard money flow widget ignores account ids not accessible to the current user" do
@@ -520,15 +536,6 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     # for cashflow totals, so selecting only it must fall back to the
     # unfiltered state instead of silently computing to zero.
     assert_equal default_bars, filtered_bars
-  end
-
-  test "dashboard clamps a future money flow month instead of erroring" do
-    get root_path, params: { money_flow_month: 1.month.from_now.beginning_of_month.iso8601 }
-
-    assert_response :ok
-    bars = money_flow_bars
-
-    assert_equal Date.current.beginning_of_month.iso8601, bars.last["date"]
   end
 
   test "dashboard money flow income/expense links exclude pending transactions" do
@@ -672,342 +679,38 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_select "#spending-trend-section"
   end
 
-  test "dashboard spending trend widget accumulates the selected month against the previous one" do
-    account = @family.accounts.create!(name: "Spending Trend Test Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    # A fully past month: fixture transactions are dated relative to today and
-    # would otherwise leak into the expected totals.
-    selected_month = 2.months.ago.beginning_of_month.to_date
-    previous_month = 3.months.ago.beginning_of_month.to_date
+  test "dashboard spending trend stacks the range's spending by its top categories" do
+    account, selected_month, previous_month = spending_trend_filter_setup
+    food = @family.categories.create!(name: "Spending Filter Food")
+    groceries = @family.categories.create!(name: "Spending Filter Groceries", parent: food)
+    rent = @family.categories.create!(name: "Spending Filter Rent")
+    create_transaction(account: account, name: "Groceries", amount: 40, date: selected_month, category: groceries)
+    create_transaction(account: account, name: "Rent", amount: 500, date: selected_month + 9.days, category: rent)
+    create_transaction(account: account, name: "Rent before", amount: 400, date: previous_month + 3.days, category: rent)
 
-    create_transaction(account: account, name: "Selected month", amount: 50, date: selected_month)
-    create_transaction(account: account, name: "Selected month again", amount: 25, date: selected_month + 1.day)
-    create_transaction(account: account, name: "Previous month", amount: 200, date: previous_month)
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-
-    assert_response :ok
-    chart = spending_trend_chart_data
-
-    current = chart.fetch("current")
-    previous = chart.fetch("previous")
-
-    # Both months are past, so the selected month's curve runs its full
-    # length; the previous curve runs its own length unless folded to the
-    # shorter axis.
-    assert_equal selected_month.end_of_month.day, current.size
-
-    # Cumulative: each month's final point carries the month's total. When the
-    # previous month is longer its curve is folded, but the final visible
-    # point still carries the full-month total.
-    assert_equal 75.0, current.last.fetch("value")
-    assert_equal 200.0, previous.last.fetch("value")
-    assert_equal selected_month.end_of_month.day, chart.fetch("days")
-    assert_equal [ previous_month.end_of_month.day, selected_month.end_of_month.day ].min, previous.size
-    # The chart needs the selected month's own length to label only its days
-    # on narrow (mobile) widths.
-    assert_equal selected_month.end_of_month.day, chart.fetch("current_days")
-  end
-
-  test "dashboard spending trend widget caps an in-progress month at today" do
-    account = @family.accounts.create!(name: "Spending Trend Current Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    create_transaction(account: account, name: "Today", amount: 10, date: Date.current)
-
-    get root_path, params: { spending_month: Date.current.beginning_of_month.iso8601 }
-
-    assert_response :ok
-    chart = spending_trend_chart_data
-
-    assert_equal Date.current.day, chart.fetch("current").size
-    assert chart.fetch("days") >= Date.current.day
-  end
-
-  test "dashboard spending trend axis labels stay inside the selected month when the previous month is longer" do
-    account = @family.accounts.create!(name: "Spending Trend Axis Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-
-    # Find a recent past month whose previous month is longer (e.g. February
-    # after January), so the previous curve has days beyond the axis.
-    selected_month = (1..11).map { |i| i.months.ago.beginning_of_month.to_date }
-      .find { |m| (m - 1.month).end_of_month.day > m.end_of_month.day }
-    previous_month = (selected_month - 1.month).beginning_of_month
-
-    # Spending in both months so the widget renders the chart, not the empty state.
-    create_transaction(account: account, name: "Spend", amount: 10, date: selected_month)
-    create_transaction(account: account, name: "Prior spend", amount: 10, date: previous_month)
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-
-    assert_response :ok
-    chart = spending_trend_chart_data
-    labels = chart.fetch("axis_labels")
-
-    # The selected month always owns the axis, so no tick can roll into the
-    # previous month's dates (e.g. a September view ends at "Sep 30", not
-    # "Aug 31").
-    assert_equal selected_month.end_of_month.day, chart.fetch("days")
-    assert_equal chart.fetch("days"), labels.size
-    assert_equal I18n.l(selected_month, format: :short), labels.first
-    assert_equal I18n.l(selected_month.end_of_month, format: :short), labels.last
-    expected_labels = (1..selected_month.end_of_month.day).map { |d| I18n.l(selected_month + (d - 1), format: :short) }
-    assert_equal expected_labels, labels
-  end
-
-  test "dashboard spending trend folds a longer previous month into the final axis point (February)" do
-    account = @family.accounts.create!(name: "Spending Trend Fold Feb Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-
-    selected_month = Date.new(2026, 2, 1)  # 28 days, previous January has 31
-    create_transaction(account: account, name: "Jan mid", amount: 100, date: Date.new(2026, 1, 15))
-    create_transaction(account: account, name: "Jan extra day", amount: 40, date: Date.new(2026, 1, 31))
-    create_transaction(account: account, name: "Feb spend", amount: 25, date: Date.new(2026, 2, 10))
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-
-    assert_response :ok
-    chart = spending_trend_chart_data
-    previous = chart.fetch("previous")
-
-    # The January curve is clipped to February's 28-day axis, with day 31's
-    # spend folded into the final visible point so it still lands on the
-    # full-month total.
-    assert_equal 28, chart.fetch("days")
-    assert_equal 28, previous.size
-    expected_total = IncomeStatement.new(@family)
-      .daily_expense_series(period: Period.custom(start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 31)))
-      .sum { |row| row.total.to_d }.to_f.round(2)
-    assert_equal 140.0, expected_total # sanity: no fixture transactions leaked into January
-    assert_equal expected_total, previous.last.fetch("value")
-    assert_equal "2026-01-31", previous.last.fetch("date")
-    assert_equal I18n.l(Date.new(2026, 1, 31), format: :short), previous.last.fetch("date_formatted")
-    assert_equal 25.0, chart.fetch("current").last.fetch("value")
-
-    labels = chart.fetch("axis_labels")
-    assert_equal 28, labels.size
-    assert_equal I18n.l(Date.new(2026, 2, 28), format: :short), labels.last
-    assert_equal (1..28).map { |d| I18n.l(Date.new(2026, 2, d), format: :short) }, labels
-  end
-
-  test "dashboard spending trend folds a longer previous month into the final axis point (30-day month)" do
-    account = @family.accounts.create!(name: "Spending Trend Fold Jun Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-
-    selected_month = Date.new(2026, 6, 1)  # 30 days, previous May has 31
-    create_transaction(account: account, name: "May mid", amount: 90, date: Date.new(2026, 5, 10))
-    create_transaction(account: account, name: "May extra day", amount: 60, date: Date.new(2026, 5, 31))
-    create_transaction(account: account, name: "Jun spend", amount: 15, date: Date.new(2026, 6, 5))
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-
-    assert_response :ok
-    chart = spending_trend_chart_data
-    previous = chart.fetch("previous")
-
-    assert_equal 30, chart.fetch("days")
-    assert_equal 30, previous.size
-    assert_equal 150.0, previous.last.fetch("value")
-
-    labels = chart.fetch("axis_labels")
-    assert_equal I18n.l(Date.new(2026, 6, 30), format: :short), labels.last
-    assert_equal (1..30).map { |d| I18n.l(Date.new(2026, 6, d), format: :short) }, labels
-  end
-
-  test "dashboard spending trend names the compared month in the comparison header" do
-    account = @family.accounts.create!(name: "Spending Trend Label Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    selected_month = 2.months.ago.beginning_of_month.to_date
-    previous_month = 3.months.ago.beginning_of_month.to_date
-    create_transaction(account: account, name: "Spend", amount: 10, date: selected_month)
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-
-    assert_response :ok
-    # The real month name replaces the generic "Previous month" label, which
-    # truncated on mobile ("Previous mon…").
-    expected_label = I18n.l(previous_month, format: :month_year).capitalize
-    assert_select "#spending-trend-section p", text: expected_label
-    chart_element = css_select("[data-controller='spending-chart']").first
-    assert_equal expected_label, chart_element["data-spending-chart-previous-label-value"]
-  end
-
-  test "dashboard spending trend renders a compact date range for mobile" do
-    account = @family.accounts.create!(name: "Spending Trend Range Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    selected_month = 2.months.ago.beginning_of_month.to_date
-    create_transaction(account: account, name: "Spend", amount: 10, date: selected_month)
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-
-    assert_response :ok
-    # Full form for wide viewports, compact form for narrow ones.
-    assert_select "p[class*='hidden sm:block']",
-      text: I18n.t("pages.dashboard.spending_trend.date_range",
-        start_date: I18n.l(selected_month, format: :long),
-        end_date: I18n.l(selected_month.end_of_month, format: :long))
-    assert_select "p[class*='sm:hidden']",
-      text: "#{I18n.l(selected_month, format: :short)} - #{selected_month.end_of_month.day}, #{selected_month.year}"
-  end
-
-  test "dashboard spending trend widget clamps invalid and future month params" do
-    account = @family.accounts.create!(name: "Spending Trend Clamp Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    create_transaction(account: account, name: "Today", amount: 10, date: Date.current)
-
-    get root_path, params: { spending_month: "not-a-date" }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ food.id, rent.id ])
     assert_response :ok
 
-    get root_path, params: { spending_month: 2.months.from_now.to_date.iso8601 }
-    assert_response :ok
-
-    chart = spending_trend_chart_data
-    assert_equal Date.current.beginning_of_month.iso8601, chart.fetch("current").first.fetch("date")
+    data = spending_trend_chart_data
+    # A month is shown by day; a subcategory counts towards its parent.
+    assert_equal selected_month.end_of_month.day, data["buckets"].size
+    assert_equal [ "Spending Filter Rent", "Spending Filter Food" ], data["series"].map { |s| s["name"] }
+    assert_equal [ 0.0, 40.0 ], data["buckets"][0]["values"]
+    assert_equal [ 500.0, 0.0 ], data["buckets"][9]["values"]
+    assert_in_delta 540.0 / selected_month.end_of_month.day, data["average"], 0.01
+    # Each bar opens its own day's spending.
+    assert_includes data["buckets"][9]["href"], "start_date%5D=#{(selected_month + 9.days).iso8601}"
+    # Compared with the same number of days before the range.
+    assert_select "#spending-trend-section p", text: money_text(400)
+    assert_select "#spending-trend-section p", text: "+35%"
   end
 
-  test "dashboard spending trend header compares the same elapsed days in both months" do
-    # Mid-month so the previous month always has spending both on or before and
-    # after the current day-of-month, whatever day the suite runs on.
-    travel_to Date.current.beginning_of_month + 14.days do
-      account = @family.accounts.create!(name: "Spending Trend Aligned Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-      previous_month = (Date.current.beginning_of_month - 1.month).beginning_of_month
+  test "dashboard spending trend groups a longer range by week, then by month" do
+    get root_path, params: { period: "last_90_days" }
+    assert_select "#spending-trend-section p", text: I18n.t("pages.dashboard.spending_trend.average.week")
 
-      create_transaction(account: account, name: "Prev early", amount: 111, date: previous_month)
-      create_transaction(account: account, name: "Prev late", amount: 999, date: previous_month.end_of_month)
-      create_transaction(account: account, name: "Current", amount: 7, date: Date.current)
-
-      get root_path, params: { spending_month: Date.current.beginning_of_month.iso8601 }
-      assert_response :ok
-
-      chart = spending_trend_chart_data
-      previous_series = chart.fetch("previous")
-      aligned = previous_series.fetch(Date.current.day - 1).fetch("value")
-      full_month = previous_series.last.fetch("value")
-      current_value = chart.fetch("current").last.fetch("value")
-
-      # The late transaction guarantees the two figures differ, so this pins
-      # which one the header reads.
-      assert_operator full_month, :>, aligned
-
-      _current_total, previous_total = spending_trend_header_totals
-      assert_equal money_text(aligned), previous_total
-      refute_equal money_text(full_month), previous_total
-
-      # The delta must be built from the same day-aligned figure.
-      assert_equal money_text(current_value - aligned), spending_trend_header_delta
-    end
-  end
-
-  test "dashboard spending trend header labels the days it compares while the month is in progress" do
-    travel_to Date.current.beginning_of_month + 14.days do
-      account = @family.accounts.create!(name: "Spending Trend Label Days Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-      create_transaction(account: account, name: "Spend", amount: 10, date: Date.current)
-
-      get root_path, params: { spending_month: Date.current.beginning_of_month.iso8601 }
-      assert_response :ok
-
-      assert_select "#spending-trend-section span",
-        text: I18n.t("pages.dashboard.spending_trend.previous_comparison_days", end_day: Date.current.day)
-    end
-  end
-
-  test "dashboard spending trend header treats current month final day as in progress" do
-    selected_month = (0..24).map { |i| i.months.ago.beginning_of_month.to_date }
-      .find { |m| (m - 1.month).end_of_month.day > m.end_of_month.day }
-    previous_month = (selected_month - 1.month).beginning_of_month
-
-    travel_to selected_month.end_of_month do
-      account = @family.accounts.create!(name: "Spending Trend Final Day Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-
-      create_transaction(account: account, name: "Prev early", amount: 111, date: previous_month)
-      create_transaction(account: account, name: "Prev extra day", amount: 999, date: previous_month.end_of_month)
-      create_transaction(account: account, name: "Current", amount: 7, date: Date.current)
-
-      get root_path, params: { spending_month: selected_month.iso8601 }
-      assert_response :ok
-
-      previous_series = spending_trend_chart_data.fetch("previous")
-      _current_total, previous_total = spending_trend_header_totals
-
-      assert_equal previous_month.end_of_month.iso8601, previous_series.last.fetch("date")
-      assert_equal money_text(111), previous_total
-      refute_equal money_text(previous_series.last.fetch("value")), previous_total
-      assert_select "#spending-trend-section span",
-        text: I18n.t("pages.dashboard.spending_trend.previous_comparison_days", end_day: Date.current.day)
-    end
-  end
-
-  test "dashboard spending trend header compares complete months once the month is over" do
-    account = @family.accounts.create!(name: "Spending Trend Past Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    selected_month = 2.months.ago.beginning_of_month.to_date
-    previous_month = 3.months.ago.beginning_of_month.to_date
-
-    create_transaction(account: account, name: "Selected", amount: 50, date: selected_month)
-    create_transaction(account: account, name: "Previous early", amount: 111, date: previous_month)
-    create_transaction(account: account, name: "Previous late", amount: 999, date: previous_month.end_of_month)
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-    assert_response :ok
-
-    previous_series = spending_trend_chart_data.fetch("previous")
-    _current_total, previous_total = spending_trend_header_totals
-
-    # A month that has fully elapsed is still compared whole-to-whole.
-    assert_equal money_text(previous_series.last.fetch("value")), previous_total
-    # ...and the header does not claim to be comparing a partial range.
-    assert_select "#spending-trend-section span",
-      text: I18n.t("pages.dashboard.spending_trend.previous_comparison_days", end_day: selected_month.end_of_month.day),
-      count: 0
-  end
-
-  test "dashboard spending trend header compares complete months when the selected month is the shorter one" do
-    account = @family.accounts.create!(name: "Spending Trend Short Month Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-    # A past month shorter than the one before it (e.g. February after January),
-    # where clamping to the shorter series would truncate the previous month.
-    selected_month = (1..11).map { |i| i.months.ago.beginning_of_month.to_date }
-      .find { |m| (m - 1.month).end_of_month.day > m.end_of_month.day }
-    previous_month = (selected_month - 1.month).beginning_of_month
-
-    create_transaction(account: account, name: "Selected", amount: 50, date: selected_month)
-    create_transaction(account: account, name: "Previous early", amount: 111, date: previous_month)
-    create_transaction(account: account, name: "Previous last day", amount: 999, date: previous_month.end_of_month)
-
-    get root_path, params: { spending_month: selected_month.iso8601 }
-    assert_response :ok
-
-    previous_series = spending_trend_chart_data.fetch("previous")
-    _current_total, previous_total = spending_trend_header_totals
-
-    # Both months are over, so both are compared whole - the selected month
-    # being shorter must not truncate the previous month's total.
-    assert_equal previous_month.end_of_month.iso8601, previous_series.last.fetch("date")
-    assert_equal 1110.0, previous_series.last.fetch("value")
-    assert_equal money_text(previous_series.last.fetch("value")), previous_total
-    assert_select "#spending-trend-section span",
-      text: I18n.t("pages.dashboard.spending_trend.previous_comparison_days", end_day: selected_month.end_of_month.day),
-      count: 0
-  end
-
-  test "dashboard spending trend header clamps to a previous month shorter than today" do
-    # A month longer than the one before it (e.g. March after February), frozen
-    # to a day that the previous month never reaches.
-    selected_month = (1..24).map { |i| i.months.ago.beginning_of_month.to_date }
-      .find { |m| (m - 1.month).end_of_month.day < m.end_of_month.day - 1 }
-    previous_month = (selected_month - 1.month).beginning_of_month
-
-    # The day after the previous month's last day, which the selected month
-    # always reaches because it is the longer of the two.
-    travel_to selected_month + previous_month.end_of_month.day.days do
-      account = @family.accounts.create!(name: "Spending Trend Clamp Checking 2", currency: @family.currency, balance: 0, accountable: Depository.new)
-      create_transaction(account: account, name: "Prev", amount: 40, date: previous_month.end_of_month)
-      create_transaction(account: account, name: "Current", amount: 5, date: selected_month)
-
-      assert_operator Date.current.day, :>, previous_month.end_of_month.day
-      assert_operator Date.current, :<, selected_month.end_of_month
-
-      get root_path, params: { spending_month: selected_month.iso8601 }
-      assert_response :ok
-
-      previous_series = spending_trend_chart_data.fetch("previous")
-      _current_total, previous_total = spending_trend_header_totals
-
-      # There is no day 30 in February: the previous month has fully elapsed, so
-      # its complete total is the comparison. Without the clamp this read past
-      # the end of the series and showed zero.
-      assert_equal money_text(previous_series.last.fetch("value")), previous_total
-      refute_equal money_text(0), previous_total
-    end
+    get root_path, params: { period: "last_365_days" }
+    assert_select "#spending-trend-section p", text: I18n.t("pages.dashboard.spending_trend.average.month")
   end
 
   test "dashboard spending trend category filter narrows both months and the header totals" do
@@ -1020,14 +723,13 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "Food before", amount: 20, date: previous_month, category: food)
     create_transaction(account: account, name: "Rent before", amount: 500, date: previous_month + 1.day, category: rent)
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ food.id ] }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ food.id ])
     assert_response :ok
 
-    chart = spending_trend_chart_data
-    assert_equal 30.0, chart.fetch("current").last.fetch("value")
-    assert_equal 20.0, chart.fetch("previous").last.fetch("value")
-    assert_equal [ money_text(30), money_text(20) ], spending_trend_header_totals
-    assert_equal money_text(10), spending_trend_header_delta
+    assert_equal 30.0, spending_total
+    assert_select "#spending-trend-section p", text: money_text(30)
+    assert_select "#spending-trend-section p", text: money_text(20)
+    assert_select "#spending-trend-section p", text: "+50%"
     assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 1)
   end
 
@@ -1041,15 +743,15 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "Groceries", amount: 40, date: selected_month, category: groceries)
     create_transaction(account: account, name: "Rent", amount: 500, date: selected_month, category: rent)
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ food.id ] }
-    assert_equal 50.0, spending_trend_chart_data.fetch("current").last.fetch("value")
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ food.id ])
+    assert_equal 50.0, spending_total
     assert_select "#spending-trend-section input[name='spending_category_ids[]'][value='#{groceries.id}'][checked]"
     # Food's only subcategory: Food itself isn't counted on top of it.
     assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 1)
 
     # A subcategory on its own counts only itself.
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ groceries.id ] }
-    assert_equal 40.0, spending_trend_chart_data.fetch("current").last.fetch("value")
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ groceries.id ])
+    assert_equal 40.0, spending_total
   end
 
   test "dashboard spending trend category filter offers the categories the chart is drawn from" do
@@ -1065,7 +767,7 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "No category", amount: 5, date: selected_month)
     create_transaction(account: account, name: "Paycheck", amount: -900, date: selected_month, category: salary)
 
-    get root_path, params: { spending_month: selected_month.iso8601 }
+    get root_path, params: month_range(selected_month)
     assert_response :ok
 
     offered = spending_trend_category_values
@@ -1088,16 +790,16 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "Food", amount: 30, date: selected_month, category: food)
     create_transaction(account: account, name: "No category", amount: 5, date: previous_month)
 
-    get root_path, params: { spending_month: selected_month.iso8601 }
+    get root_path, params: month_range(selected_month)
     unfiltered = spending_trend_chart_data
     every_option = spending_trend_category_values
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: every_option }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: every_option)
 
     assert_equal unfiltered, spending_trend_chart_data
     assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories_all")
-    # Nothing is pinned, so another month's categories aren't left out.
-    assert_select "#spending-trend-section a[href='#{root_path(spending_month: (selected_month - 1.month).iso8601)}']"
+    # Nothing is pinned, so another range's categories aren't left out.
+    assert_nil dashboard_link_params("a[href*='period=last_90_days']")["spending_category_ids"]
   end
 
   test "dashboard spending trend filters uncategorized spending" do
@@ -1106,27 +808,21 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "Food", amount: 30, date: selected_month, category: food)
     create_transaction(account: account, name: "No category", amount: 5, date: selected_month)
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ Category::UNCATEGORIZED_FILTER_VALUE ] }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ Category::UNCATEGORIZED_FILTER_VALUE ])
 
-    assert_equal 5.0, spending_trend_chart_data.fetch("current").last.fetch("value")
+    assert_equal 5.0, spending_total
   end
 
-  test "dashboard spending trend month links keep the category filter" do
+  test "dashboard spending trend keeps a picked category with no spending in the range" do
     account, selected_month, _previous_month = spending_trend_filter_setup
     food = @family.categories.create!(name: "Spending Filter Food")
     rent = @family.categories.create!(name: "Spending Filter Rent")
     create_transaction(account: account, name: "Food", amount: 30, date: selected_month, category: food)
     create_transaction(account: account, name: "Rent", amount: 500, date: selected_month, category: rent)
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ food.id ] }
-
-    other_month = selected_month - 1.month
-    assert_select "#spending-trend-section a[href='#{root_path(spending_month: other_month.iso8601, spending_category_ids: [ food.id ])}']"
-    assert_select "#spending-trend-section form input[type='hidden'][name='spending_month'][value='#{selected_month.iso8601}']"
-
-    # A picked category keeps its option (and the filter) in a month where it
+    # A picked category keeps its option (and the filter) in a range where it
     # has no spending, rather than the filter silently resetting.
-    get root_path, params: { spending_month: other_month.iso8601, spending_category_ids: [ food.id ] }
+    get root_path, params: month_range(selected_month - 6.months).merge(spending_category_ids: [ food.id ])
     assert_includes spending_trend_category_values, food.id
     assert_select "#spending-trend-section button", text: I18n.t("pages.dashboard.spending_trend.filter_categories", count: 1)
   end
@@ -1140,10 +836,10 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     other_family = Family.create!(name: "Other Family", currency: "USD")
     other_category = other_family.categories.create!(name: "Not mine")
 
-    get root_path, params: { spending_month: selected_month.iso8601 }
+    get root_path, params: month_range(selected_month)
     unfiltered = spending_trend_chart_data
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ other_category.id, "not-a-uuid", SecureRandom.uuid ] }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ other_category.id, "not-a-uuid", SecureRandom.uuid ])
 
     assert_response :ok
     assert_equal unfiltered, spending_trend_chart_data
@@ -1158,12 +854,12 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     dining = @family.categories.create!(name: "Spending Filter Dining", parent: food)
     create_transaction(account: account, name: "Groceries", amount: 40, date: selected_month, category: groceries)
 
-    get root_path, params: { spending_month: selected_month.iso8601 }
+    get root_path, params: month_range(selected_month)
     # A sibling with no spending is still listed, so the parent/subcategory
     # cascade sees every child of Food...
     assert_includes spending_trend_category_values, dining.id
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ groceries.id ] }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ groceries.id ])
 
     # ...and picking Groceries alone leaves Food (and so Dining) unpicked,
     # instead of the cascade checking Food and widening the filter.
@@ -1179,14 +875,13 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "Food", amount: 30, date: selected_month, category: food)
     create_transaction(account: account, name: "No category", amount: 5, date: previous_month)
 
-    get root_path, params: { spending_month: selected_month.iso8601, spending_category_ids: [ food.id, Category::UNCATEGORIZED_FILTER_VALUE ] }
+    get root_path, params: month_range(selected_month).merge(spending_category_ids: [ food.id, Category::UNCATEGORIZED_FILTER_VALUE ])
     assert_response :ok
 
     # Every category with spending is picked, which is the unfiltered state,
     # so no other control re-sends today's list.
     assert_select "input[type='hidden'][name='spending_category_ids[]']", count: 0
     assert_nil dashboard_link_params("a[href*='period=last_90_days']")["spending_category_ids"]
-    assert_nil dashboard_link_params("#money-flow-section a[href*='money_flow_month=']")["spending_category_ids"]
   end
 
   test "dashboard widget controls advance the address bar so their state survives a refresh" do
@@ -1194,8 +889,8 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "#money-flow-section form[data-turbo-frame='dashboard_sections'][data-turbo-action='advance']"
     assert_select "#spending-trend-section form[data-turbo-frame='dashboard_sections'][data-turbo-action='advance']"
-    assert_select "#money-flow-section a[href*='money_flow_month='][data-turbo-action='advance']"
-    assert_select "#spending-trend-section a[href*='spending_month='][data-turbo-action='advance']"
+    assert_select "a[href*='period=last_90_days'][data-turbo-frame='dashboard_sections'][data-turbo-action='advance']"
+    assert_select "form#range-bar-custom[data-turbo-frame='dashboard_sections'][data-turbo-action='advance']"
   end
 
   test "dashboard drops unknown spending category ids while the spending widget is hidden, without its queries" do
@@ -1217,11 +912,11 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     create_transaction(account: account, name: "Food", amount: 30, date: selected_month, category: food)
     create_transaction(account: account, name: "No category", amount: 5, date: previous_month)
 
-    patch dashboard_section_hidden_path("spending_trend"), params: {
-      hidden: true, spending_month: selected_month.iso8601, spending_category_ids: [ food.id, Category::UNCATEGORIZED_FILTER_VALUE ]
-    }
+    patch dashboard_section_hidden_path("spending_trend"), params: month_range(selected_month).merge(
+      hidden: true, spending_category_ids: [ food.id, Category::UNCATEGORIZED_FILTER_VALUE ]
+    )
 
-    assert_redirected_to root_path(spending_month: selected_month.iso8601, customize: true, hidden_section: "spending_trend")
+    assert_redirected_to root_path(month_range(selected_month).merge(customize: true, hidden_section: "spending_trend"))
   end
 
   test "dashboard hides the experimental Sankey comparison unless the user opts in" do
@@ -1307,7 +1002,16 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     end
 
     def spending_trend_chart_data
-      JSON.parse(css_select("[data-controller='spending-chart']").first["data-spending-chart-data-value"])
+      JSON.parse(css_select("[data-controller='spending-bars']").first["data-spending-bars-data-value"])
+    end
+
+    def spending_total
+      spending_trend_chart_data.fetch("buckets").sum { |bucket| bucket.fetch("total") }
+    end
+
+    # The dashboard range covering exactly that calendar month.
+    def month_range(month)
+      { start_date: month.iso8601, end_date: month.end_of_month.iso8601 }
     end
 
     def dashboard_link_params(selector)
@@ -1318,22 +1022,15 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       css_select("#spending-trend-section input[name='spending_category_ids[]']").map { |input| input["value"] }
     end
 
-    # A dedicated account and two fully past months, so fixture transactions
-    # (dated relative to today) stay out of the expected totals.
+    # A dedicated account, a fully past month, and the start of the
+    # same-length period before it (what the widget compares against), so
+    # fixture transactions (dated relative to today) stay out of the totals.
     def spending_trend_filter_setup
       account = @family.accounts.create!(name: "Spending Filter Checking", currency: @family.currency, balance: 0, accountable: Depository.new)
-      [ account, 2.months.ago.beginning_of_month.to_date, 3.months.ago.beginning_of_month.to_date ]
+      month = 2.months.ago.beginning_of_month.to_date
+      [ account, month, month - month.end_of_month.day.days ]
     end
 
-    # The two large figures in the widget header: the selected month's
-    # month-to-date total and the previous month's comparison total.
-    def spending_trend_header_totals
-      css_select("#spending-trend-section .text-lg").map { |node| node.text.strip }
-    end
-
-    def spending_trend_header_delta
-      css_select("#spending-trend-section span.text-sm.tabular-nums").first.text.strip
-    end
 
     def money_text(amount)
       ApplicationController.helpers.format_money(Money.new(amount, @family.currency))

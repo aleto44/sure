@@ -51,8 +51,9 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     )
 
     current_first = create_holding("AAPL", date: Date.current, account_provider: first_provider)
-    stale_first = create_holding("STALE", date: 1.day.ago.to_date, account_provider: first_provider)
-    stale_first.update_columns(updated_at: 1.day.ago)
+    # A position the provider stopped reporting (sold) is no longer rewritten.
+    stale_first = create_holding("STALE", date: 3.days.ago.to_date, account_provider: first_provider)
+    stale_first.update_columns(updated_at: 3.days.ago)
 
     # The second account last imported yesterday; that day is still its latest.
     current_second = other_account.holdings.create!(
@@ -65,6 +66,28 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     relation = Holding::CurrentForInvestmentAccounts.new([ @account.id, other_account.id ]).relation
 
     assert_equal [ current_first.id, current_second.id ].sort, relation.pluck(:id).sort
+  end
+
+  test "takes each security's newest snapshot when one sync wrote two" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    provider = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "First", currency: "USD"))
+    security = Security.create!(ticker: "KO", name: "Coca-Cola")
+
+    @account.holdings.create!(security: security, date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD", account_provider: provider)
+    newest = @account.holdings.create!(security: security, date: Date.current, qty: 1, price: 101, amount: 101, currency: "USD", account_provider: provider)
+
+    assert_equal [ newest.id ], Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.pluck(:id)
+  end
+
+  test "keeps a provider holding a later sync left unchanged" do
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    provider = AccountProvider.create!(account: @account, provider: coinstats_item.coinstats_accounts.create!(name: "First", currency: "USD"))
+
+    rewritten = create_holding("AAPL", date: Date.current, account_provider: provider)
+    unchanged = create_holding("VFIAX", date: 1.day.ago.to_date, account_provider: provider)
+    unchanged.update_columns(updated_at: 20.hours.ago)
+
+    assert_equal [ rewritten.id, unchanged.id ].sort, Holding::CurrentForInvestmentAccounts.new([ @account.id ]).relation.pluck(:id).sort
   end
 
   test "selects provider and manual holdings independently when queried together" do

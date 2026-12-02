@@ -3,6 +3,22 @@ en:
   UI:
     period_picker:
       aria_label: "Time period: %{period}"
+    range_bar:
+      aria_label: "Time range"
+      range: "%{start_date} – %{end_date}"
+      custom: "Custom"
+      from: "From"
+      to: "To"
+      apply: "Show"
+      presets:
+        current_month: "This month"
+        last_month: "Last month"
+        last_30_days: "30D"
+        last_90_days: "3M"
+        current_year: "YTD"
+        last_365_days: "1Y"
+        last_5_years: "5Y"
+        all_time: "All"
     account:
       activity_feed:
         toggle_selection_checkboxes: Toggle selection

@@ -1,0 +1,82 @@
+<%# locals: (summary:, month:, drilldown_account_ids:) %>
+<%
+  period = summary.period
+  title = if month
+    I18n.l(period.start_date.beginning_of_month, format: :month_year).capitalize
+  else
+    t(".range", start_date: I18n.l(period.start_date, format: :long), end_date: I18n.l(period.end_date, format: :long))
+  end
+  sides = [
+    [ "income", summary.income, summary.income_categories, "bg-success", "text-success" ],
+    [ "expense", summary.expense, summary.expense_categories, "bg-subdued", "text-primary" ]
+  ]
+%>
+<%= turbo_frame_tag "money_flow_summary" do %>
+<div class="space-y-3">
+  <div class="flex items-center justify-between gap-2 min-h-8">
+    <p class="text-sm font-medium text-primary"><%= title %></p>
+    <% if month %>
+      <%= render DS::Button.new(
+            variant: "ghost", size: "sm", icon: "x", type: "button",
+            text: t(".whole_range"),
+            data: { action: "money-flow#clear" }
+          ) %>
+    <% end %>
+  </div>
+
+  <div class="flex items-baseline justify-between gap-2">
+    <span class="text-sm text-secondary"><%= t(".net") %></span>
+    <span class="font-medium text-2xl tabular-nums privacy-sensitive <%= summary.net.negative? ? "text-destructive" : (summary.net.zero? ? "text-primary" : "text-success") %>">
+      <%= format_money summary.net %>
+    </span>
+  </div>
+  <% if summary.months > 1 %>
+    <p class="text-xs text-secondary text-right privacy-sensitive">
+      <%= t(".per_month", net: format_money(summary.net / summary.months)) %>
+    </p>
+  <% end %>
+
+  <% sides.each do |type, total, categories, dot_class, amount_class| %>
+    <details class="group/side border border-secondary rounded-lg">
+      <summary class="list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-2 p-3 cursor-pointer rounded-lg hover:bg-container-inset-hover transition-colors">
+        <span class="flex items-center gap-2 text-sm text-primary">
+          <span class="w-2.5 h-2.5 rounded-full <%= dot_class %>"></span>
+          <%= t(".#{type}") %>
+        </span>
+        <span class="flex items-center gap-2">
+          <span class="text-sm font-medium tabular-nums privacy-sensitive <%= amount_class %>"><%= format_money total %></span>
+          <%= icon("chevron-down", size: "sm", class: "text-secondary transition-transform group-open/side:rotate-180") %>
+        </span>
+      </summary>
+
+      <div class="px-3 pb-3 space-y-1">
+        <% categories.each do |row| %>
+          <%= link_to transactions_path(q: { categories: [ row.category.filter_value ], types: [ type ], status: [ "confirmed" ], start_date: period.start_date, end_date: period.end_date, account_ids: drilldown_account_ids }.compact),
+                class: "block rounded-md px-2 py-1.5 hover:bg-container-inset-hover transition-colors",
+                data: { turbo_frame: "_top" } do %>
+            <span class="flex items-center justify-between gap-3 text-sm">
+              <span class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background-color: <%= row.category.color %>"></span>
+                <span class="truncate text-primary"><%= row.category.display_name %></span>
+              </span>
+              <span class="flex items-center gap-2 shrink-0">
+                <span class="text-xs text-secondary tabular-nums"><%= number_to_percentage(row.weight, precision: 0) %></span>
+                <span class="tabular-nums font-medium text-primary privacy-sensitive"><%= format_money row.total %></span>
+              </span>
+            </span>
+            <span class="mt-1 block h-1 rounded-full bg-container-inset overflow-hidden">
+              <span class="block h-full rounded-full" style="width: <%= row.weight.clamp(0, 100).round(1) %>%; background-color: <%= row.category.color %>"></span>
+            </span>
+          <% end %>
+        <% end %>
+        <%= link_to transactions_path(q: { types: [ type ], status: [ "confirmed" ], start_date: period.start_date, end_date: period.end_date, account_ids: drilldown_account_ids }.compact),
+              class: "flex items-center justify-between rounded-md px-2 py-1.5 text-sm text-secondary hover:text-primary hover:bg-container-inset-hover transition-colors",
+              data: { turbo_frame: "_top" } do %>
+          <span><%= t(".all_transactions") %></span>
+          <%= icon("chevron-right", size: "sm") %>
+        <% end %>
+      </div>
+    </details>
+  <% end %>
+</div>
+<% end %>

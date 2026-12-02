@@ -1,6 +1,6 @@
 <%# locals: (sankey_data:, period:, include_investments: true) %>
 <div id="cashflow-sankey-chart">
-  <div class="flex items-center justify-end gap-2 px-4 pb-2">
+  <div class="flex items-center justify-end gap-2 px-4">
     <span class="text-sm text-secondary"><%= t(".investments") %></span>
     <%= render DS::SegmentedControl.new(aria_label: t(".investments")) do |control| %>
       <% [ [ "1", t(".show") ], [ "0", t(".hide") ] ].each do |value, label| %>
@@ -12,8 +12,8 @@
     <% end %>
   </div>
   <% if sankey_data[:links].present? %>
-    <div class="w-full h-96">
-      <%= render "pages/dashboard/cashflow_sankey_chart", sankey_data: sankey_data, period: period %>
+    <div class="w-full">
+      <%= render "pages/dashboard/cashflow_sankey_chart", sankey_data: sankey_data, period: period, auto_height: true %>
     </div>
     <%= render DS::Dialog.new(id: "cashflow-expanded-dialog", auto_open: false, width: "expanded", disable_frame: true, data: { action: "close->cashflow-expand#restore" }) do |dialog| %>
       <% dialog.with_header(title: t("pages.dashboard.cashflow_sankey.title")) %>

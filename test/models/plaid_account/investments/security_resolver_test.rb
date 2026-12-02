@@ -112,4 +112,28 @@ class PlaidAccount::Investments::SecurityResolverTest < ActiveSupport::TestCase
     refute response.cash_equivalent? # Normal securities are not cash equivalent
     refute response.brokerage_cash?
   end
+
+  test "keeps a fund Plaid sends without a ticker as an offline security named after it" do
+    @plaid_account.update!(raw_holdings_payload: {
+      securities: [
+        {
+          "security_id" => "plan_fund_id",
+          "ticker_symbol" => nil,
+          "name" => "Vanguard Morningstar Growth Index Fund Admiral Shares",
+          "type" => "mutual fund",
+          "proxy_security_id" => "some_proxy_id"
+        }
+      ]
+    })
+
+    Security::Resolver.expects(:new).never
+
+    security = @resolver.resolve(plaid_security_id: "plan_fund_id").security
+
+    assert_equal "VMGIFAS", security.ticker
+    assert_equal "Vanguard Morningstar Growth Index Fund Admiral Shares", security.name
+    assert security.offline?
+    # The next sync finds the same security rather than making another.
+    assert_equal security, PlaidAccount::Investments::SecurityResolver.new(@plaid_account).resolve(plaid_security_id: "plan_fund_id").security
+  end
 end

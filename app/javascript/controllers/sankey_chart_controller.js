@@ -20,6 +20,9 @@ export default class extends Controller {
     currencySymbol: { type: String, default: "$" },
     startDate: String,
     endDate: String,
+    // Size the chart to its busiest column instead of its container, so a
+    // chart with few categories doesn't float in a tall empty box.
+    autoHeight: { type: Boolean, default: false },
   };
 
   // Visual constants
@@ -117,7 +120,11 @@ export default class extends Controller {
     const chart = d3.select(chartElement);
 
     const width = chartElement.clientWidth || 600;
-    const height = chartElement.clientHeight || 400;
+    const height = this.autoHeightValue
+      ? this.#fittedHeight(nodes, links, width)
+      : chartElement.clientHeight || 400;
+    if (this.autoHeightValue) chartElement.style.height = `${height}px`;
+    this.renderedHeight = height;
 
     const svg = chart
       .append("svg")
@@ -197,6 +204,28 @@ export default class extends Controller {
         startDate: this.startDateValue,
         endDate: this.endDateValue,
       }),
+    );
+  }
+
+  // Room for the column with the most nodes: one label's height each, so its
+  // labels needn't be hidden, within sensible bounds.
+  #fittedHeight(nodes, links, width) {
+    const probe = this.#generateSankeyData(nodes, links, width, 2000, 4);
+    const perColumn = d3.rollup(
+      probe.nodes,
+      (column) => column.length,
+      (node) => node.layer,
+    );
+    const busiest = d3.max(perColumn.values()) || 1;
+    const margin = this.constructor.EXTENT_MARGIN;
+    return Math.round(
+      Math.min(
+        640,
+        Math.max(
+          260,
+          busiest * this.constructor.MIN_LABEL_SPACING + margin * 2,
+        ),
+      ),
     );
   }
 
@@ -433,7 +462,8 @@ export default class extends Controller {
 
   // Calculate which labels should be hidden to prevent overlap
   #calculateHiddenLabels(nodes, labelBoxes) {
-    const height = this.#chartElement().clientHeight || 400;
+    const height =
+      this.renderedHeight || this.#chartElement().clientHeight || 400;
     return hiddenSankeyLabels(nodes, {
       height,
       minSpacing: this.constructor.MIN_LABEL_SPACING,
@@ -600,7 +630,13 @@ export default class extends Controller {
     return String(s).replace(
       /[&<>"']/g,
       (c) =>
-        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
     );
   }
 

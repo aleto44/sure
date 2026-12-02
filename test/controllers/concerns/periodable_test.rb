@@ -6,30 +6,27 @@ class PeriodableTest < ActionDispatch::IntegrationTest
 
     @start_date = 15.days.ago.to_date
     @end_date = 5.days.ago.to_date
-    # The picker trigger shows the range's own dates, so derive the expected
-    # label instead of hardcoding a format that shifts at the year boundary.
-    @custom_label = Period.custom(start_date: @start_date, end_date: @end_date).label_range
   end
 
   test "start_date and end_date params build a custom period" do
     get root_path, params: { start_date: @start_date.to_s, end_date: @end_date.to_s }
 
     assert_response :success
-    assert_select "button[aria-label='Time period: #{@custom_label}']"
+    assert_custom_range @start_date, @end_date
   end
 
   test "invalid start_date or end_date falls back to last 30 days" do
     get root_path, params: { start_date: "not-a-date", end_date: @end_date.to_s }
 
     assert_response :success
-    assert_select "button[aria-label='Time period: 30D']"
+    assert_active_preset "last_30_days"
   end
 
   test "start_date and end_date range where start is after end falls back to last 30 days" do
     get root_path, params: { start_date: @end_date.to_s, end_date: @start_date.to_s }
 
     assert_response :success
-    assert_select "button[aria-label='Time period: 30D']"
+    assert_active_preset "last_30_days"
   end
 
   test "start_date without end_date is ignored and the user's default period wins" do
@@ -38,7 +35,8 @@ class PeriodableTest < ActionDispatch::IntegrationTest
     get root_path, params: { start_date: @start_date.to_s }
 
     assert_response :success
-    assert_select "button[aria-label='Time period: #{Period.last_7_days.label_short}']"
+    # 7D has no segment of its own in the range bar: it shows as a custom range.
+    assert_custom_range Period.last_7_days.start_date, Period.last_7_days.end_date
   end
 
   test "start_date and end_date do not persist as the user's default period" do
@@ -53,6 +51,17 @@ class PeriodableTest < ActionDispatch::IntegrationTest
     get root_path, params: { period: "last_7_days", start_date: @start_date.to_s, end_date: @end_date.to_s }
 
     assert_response :success
-    assert_select "button[aria-label='Time period: #{@custom_label}']"
+    assert_custom_range @start_date, @end_date
   end
+
+  private
+    def assert_active_preset(key)
+      assert_select "a.segmented-control__segment--active[aria-current='true']", text: I18n.t("UI.range_bar.presets.#{key}")
+    end
+
+    def assert_custom_range(start_date, end_date)
+      assert_select "button.segmented-control__segment--active[aria-pressed='true']", text: I18n.t("UI.range_bar.custom")
+      assert_select "form#range-bar-custom input[name='start_date'][value='#{start_date.iso8601}']"
+      assert_select "form#range-bar-custom input[name='end_date'][value='#{end_date.iso8601}']"
+    end
 end

@@ -1,0 +1,44 @@
+<div class="space-y-2" data-controller="range-bar">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+    <p class="text-sm text-secondary whitespace-nowrap">
+      <%= helpers.icon("calendar", size: "sm", class: "inline-block align-text-bottom mr-1") %>
+      <span data-range-bar-target="label"><%= range_label %></span>
+    </p>
+
+    <%# The row scrolls sideways on narrow screens rather than wrapping into
+        two ragged lines; -mx/px keep the first and last segment off the edge. %>
+    <div class="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <%= render DS::SegmentedControl.new(aria_label: t("UI.range_bar.aria_label"), class: "min-w-max") do |control| %>
+        <% presets.each do |key, label| %>
+          <% control.with_segment(label,
+               active: selected?(key),
+               href: href_for(key),
+               data: { turbo_frame: frame, turbo_action: "advance", action: "range-bar#pick" }.compact) %>
+        <% end %>
+        <% control.with_segment(t("UI.range_bar.custom"),
+             active: custom?,
+             data: { action: "range-bar#toggleCustom", range_bar_target: "customButton" },
+             aria: { expanded: custom?.to_s, controls: "range-bar-custom" }) %>
+      <% end %>
+    </div>
+  </div>
+
+  <%= form_with url: url, method: :get, id: "range-bar-custom",
+        class: class_names("flex flex-wrap items-end justify-end gap-2", hidden: !custom?),
+        data: { range_bar_target: "custom", turbo_frame: frame, turbo_action: "advance", action: "submit->range-bar#submit" } do %>
+    <% hidden_fields.each do |name, value| %>
+      <%= hidden_field_tag name, value, id: nil %>
+    <% end %>
+    <label class="flex flex-col gap-1 text-xs text-secondary">
+      <%= t("UI.range_bar.from") %>
+      <input type="date" autocomplete="off" name="start_date" value="<%= selected.start_date&.iso8601 %>" max="<%= Date.current.iso8601 %>" required
+        class="bg-container border border-secondary rounded-lg px-2 py-1.5 text-sm text-primary">
+    </label>
+    <label class="flex flex-col gap-1 text-xs text-secondary">
+      <%= t("UI.range_bar.to") %>
+      <input type="date" autocomplete="off" name="end_date" value="<%= selected.end_date&.iso8601 %>" max="<%= Date.current.iso8601 %>" required
+        class="bg-container border border-secondary rounded-lg px-2 py-1.5 text-sm text-primary">
+    </label>
+    <%= render DS::Button.new(text: t("UI.range_bar.apply"), type: "submit", size: "sm") %>
+  <% end %>
+</div>

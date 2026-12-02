@@ -19,6 +19,8 @@ class PlaidAccount::Investments::SecurityResolver
       response = Response.new(security: nil, cash_equivalent?: false, brokerage_cash?: false)
     elsif brokerage_cash?(plaid_security)
       response = Response.new(security: nil, cash_equivalent?: true, brokerage_cash?: true)
+    elsif plaid_security["ticker_symbol"].blank?
+      response = Response.new(security: untickered_security(plaid_security), cash_equivalent?: cash_equivalent?(plaid_security), brokerage_cash?: false)
     else
       security = Security::Resolver.new(
         plaid_security["ticker_symbol"],
@@ -52,7 +54,27 @@ class PlaidAccount::Investments::SecurityResolver
 
       return security if security.present?
 
-      securities.find { |s| s["proxy_security_id"] == plaid_security_id }
+      securities.find { |s| s["proxy_security_id"] == plaid_security_id } ||
+        securities.find { |s| s["security_id"] == plaid_security_id }
+    end
+
+    # A fund with no ticker (a 401(k) plan's own share class, say): Plaid still
+    # gives its name, quantity and price, so it becomes an offline security named
+    # after it, with the name's initials as its ticker. Without this its value
+    # was left out of the account's holdings entirely.
+    def untickered_security(plaid_security)
+      name = plaid_security["name"].to_s.strip
+      return nil if name.blank?
+
+      base = name.scan(/[A-Za-z0-9]+/).map { |word| word[0] }.join.upcase.first(8)
+      [ base, *(2..9).map { |n| "#{base}#{n}" } ].each do |ticker|
+        existing = Security.find_by(ticker: ticker, exchange_operating_mic: nil)
+        return existing if existing&.name == name
+        next if existing
+
+        return Security.create!(ticker: ticker, name: name, offline: true)
+      end
+      nil
     end
 
     def report_unresolvable_security(plaid_security_id)
