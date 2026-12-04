@@ -111,6 +111,7 @@ class PlaidEntry::ProcessorTest < ActiveSupport::TestCase
 
     entry = Entry.find_by!(external_id: "clears-metadata", source: "plaid")
     assert_equal "online", entry.transaction.extra.dig("plaid", "payment_channel")
+    assert_equal "Food", entry.transaction.extra.dig("plaid", "category")
 
     # Plaid drops both fields on a later sync
     PlaidEntry::Processor.new(

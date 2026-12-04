@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
-  <title>Offline - Sure</title>
+  <meta name="theme-color" content="#0B0B0B" media="(prefers-color-scheme: dark)">
+  <title>Offline</title>
   <style>
     * {
       margin: 0;
@@ -29,8 +29,10 @@
     }
 
     .logo {
-      width: 120px;
-      height: auto;
+      display: block;
+      width: 96px;
+      height: 96px;
+      border-radius: 22px;
       margin: 0 auto 32px;
     }
 
@@ -53,7 +55,7 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      background: #62a446;
+      background: #1a1a1a;
       color: white;
       border: none;
       border-radius: 8px;
@@ -66,11 +68,11 @@
     }
 
     .reload-button:hover {
-      background: #528938;
+      background: #333;
     }
 
     .reload-button:active {
-      background: #467730;
+      background: #000;
     }
 
     .reload-icon {
@@ -80,7 +82,7 @@
 
     @media (prefers-color-scheme: dark) {
       body {
-        background: #1a1a1a;
+        background: #0B0B0B;
         color: #f9f9f9;
       }
 
@@ -91,15 +93,22 @@
       p {
         color: #999;
       }
+      .reload-button {
+        background: #f9f9f9;
+        color: #0B0B0B;
+      }
+      .reload-button:hover {
+        background: #ddd;
+      }
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <img src="/logo-offline.svg" alt="Logo" class="logo">
+    <img src="/logo-pwa.png" alt="" class="logo">
 
-    <h1>We're experiencing <br/> technical difficulties</h1>
-    <p>It looks like you're offline or we can't reach our servers right now. Please check your connection and try again.</p>
+    <h1>Can't reach the server</h1>
+    <p>You may be offline, or the server isn't answering right now. Check your connection (and that Tailscale is on), then try again.</p>
 
     <button class="reload-button" onclick="window.location.reload()">
       <svg class="reload-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

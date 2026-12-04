@@ -4,7 +4,7 @@ class Family < ApplicationRecord
   has_many :financekit_conflicts, dependent: :destroy
 
   include FioConnectable
-  include Syncable, AutoTransferMatchable, VenmoFundingMatchable, Subscribeable, VectorSearchable
+  include Syncable, AutoTransferMatchable, VenmoFundingMatchable, CardPaymentMatchable, Subscribeable, VectorSearchable
   include PlaidConnectable, SimplefinConnectable, LunchflowConnectable, AkahuConnectable, EnableBankingConnectable
   include CoinbaseConnectable, BinanceConnectable, KrakenConnectable, CoinspotConnectable, CoinstatsConnectable, SnaptradeConnectable, MercuryConnectable, BrexConnectable, SophtronConnectable
   include IndexaCapitalConnectable, IbkrConnectable, WiseConnectable

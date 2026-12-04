@@ -103,6 +103,7 @@ class PlaidEntry::Processor
         "original_description" => original_description.presence,
         "payment_channel" => plaid_transaction["payment_channel"].presence,
         "transaction_code" => plaid_transaction["transaction_code"].presence,
+        "category" => detailed_category.presence,
         "payment_meta" => compact_provider_hash(plaid_transaction["payment_meta"]),
         "counterparties" => compact_counterparties(plaid_transaction["counterparties"])
       }.compact

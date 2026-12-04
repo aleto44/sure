@@ -34,10 +34,15 @@ module SelfHostable
       end
     end
 
+    # A generous timeout: Redis being slow (a busy or swapping machine) isn't Redis missing, and the default
+    # one second sent every page to the configuration error page in that case.
     def redis_connected?
-      Redis.new.ping
+      redis = Redis.new(connect_timeout: 5, read_timeout: 5)
+      redis.ping
       true
     rescue Redis::CannotConnectError
       false
+    ensure
+      redis&.close
     end
 end

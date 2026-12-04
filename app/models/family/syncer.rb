@@ -22,6 +22,7 @@ class Family::Syncer
   def perform_post_sync
     family.auto_match_transfers!
     family.match_venmo_funding!
+    family.match_card_payments!
     DeferredComp::NetWorth.new(family).sync
     family.backfill_provider_merchant_logos
 

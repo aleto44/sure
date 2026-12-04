@@ -14,6 +14,12 @@ module ApplicationHelper
     "/#{name}"
   end
 
+  # The app's own icon wherever a logo shows (sign-in, onboarding, errors): the same file as the installed app's
+  # icon, so a deployment that replaces public/logo-pwa.png rebrands these too.
+  def app_logo_tag(css_class: "w-16 h-16")
+    image_tag public_icon_path("logo-pwa.png"), alt: product_name, class: "#{css_class} rounded-2xl"
+  end
+
   def brand_name
     Rails.configuration.x.brand_name
   end
