@@ -87,6 +87,7 @@ export const DEFAULTS = {
   spending_now: {}, spending_retire: {},
   health: 8000, aca: true, medicaid: true,
   kids: [], kid_cost: 18000, college: false, college_cost: 25000,
+  k529_balance: 0, k529_contribution: 0, k529_until: 17, state_529_deduction: 0,
   stocks_return: 9, bonds_return: 4.5, cash_return: 3.5, inflation: 3,
   retire_stocks: 70, glide_years: 5, history: "adjusted", withdrawal_rate: 4,
   dividend_yield: 1.3, interest_yield: 0.2,
@@ -350,12 +351,19 @@ function startState(p, baseYear) {
     roth: p.roth,
     rothContributions: Math.min(p.roth_contributions, p.roth),
     conversions: (p.roth_conversions || []).filter((c) => c.amount > 0).map((c) => ({ ...c })),
+    // One 529 per child (an existing balance goes to the first); without children it waits, invested.
+    k529: (p.kids || []).map((_, i) => ({ bal: i === 0 ? p.k529_balance : 0, basis: i === 0 ? p.k529_balance : 0 })),
+    k529Spare: (p.kids || []).length ? 0 : p.k529_balance,
     baseYear,
   };
 }
 
+function total529(s) {
+  return s.k529.reduce((sum, k) => sum + k.bal, 0) + s.k529Spare;
+}
+
 function total(s) {
-  return s.brokerage + s.traditional + s.hsa + s.roth;
+  return s.brokerage + s.traditional + s.hsa + s.roth + total529(s);
 }
 
 // Plans withdrawals of `target` dollars without changing `s`.
@@ -471,7 +479,7 @@ function retiredYear(s, need, income, ctx, p) {
   return { shortfall: plan.shortfall, tax: c.tax - plan.penalty, penalty: plan.penalty, health: c.health, withdrawn, surplus: Math.max(0, -(need + c.tax + c.health)) };
 }
 
-function grow(s, p, age, retireAge, market, priceOnly) {
+function grow(s, p, age, retireAge, market, priceOnly, year) {
   const real = (mix) => {
     const nominal = mix.stocks * market.stocks + mix.bonds * market.bonds + mix.cash * market.cash;
     return (1 + nominal) / (1 + market.inflation) - 1;
@@ -482,6 +490,52 @@ function grow(s, p, age, retireAge, market, priceOnly) {
     if (bucket === "roth") s.roth *= 1 + rate;
     else s[bucket] *= 1 + rate;
   }
+  // 529s follow an age-based mix: mostly stocks for a baby, mostly bonds by college.
+  (p.kids || []).forEach((arrival, i) => {
+    const kidAge = year - arrival;
+    const stocks = Math.min(0.9, Math.max(0.3, 0.9 - 0.6 * Math.max(0, kidAge) / 18));
+    s.k529[i].bal *= 1 + real({ stocks, bonds: 1 - stocks, cash: 0 });
+  });
+  s.k529Spare *= 1 + real({ stocks: 0.6, bonds: 0.4, cash: 0 });
+}
+
+// A year of 529s: contributions (from birth to `k529_until`), college paid from the child's own 529 first (tax-free),
+// and what's left after college moving to the next younger child, or, for the last one, withdrawn with tax and the 10%
+// penalty on its growth. Returns the cash going in, the college it paid, and any cash coming back.
+function year529(s, p, year, marginal) {
+  let contributed = 0;
+  let paid = 0;
+  let back = 0;
+  const kids = p.kids || [];
+  kids.forEach((arrival, i) => {
+    const kidAge = year - arrival;
+    const k = s.k529[i];
+    if (p.k529_contribution > 0 && kidAge >= 0 && kidAge <= p.k529_until) {
+      k.bal += p.k529_contribution;
+      k.basis += p.k529_contribution;
+      contributed += p.k529_contribution;
+    }
+    if (p.college && kidAge >= 18 && kidAge <= 21 && k.bal > 0) {
+      const pay = Math.min(k.bal, p.college_cost);
+      k.basis -= k.basis * (pay / k.bal);
+      k.bal -= pay;
+      paid += pay;
+    }
+    if (kidAge === (p.college ? 22 : 18) && k.bal > 0.5) {
+      const younger = kids.map((a, j) => [ a, j ]).filter(([ a ]) => a > arrival).sort((x, y) => x[0] - y[0])[0];
+      if (younger) {
+        s.k529[younger[1]].bal += k.bal;
+        s.k529[younger[1]].basis += k.basis;
+      } else {
+        const earnings = Math.max(0, k.bal - k.basis);
+        back += k.bal - earnings * (marginal + 0.1);
+      }
+      k.bal = 0;
+      k.basis = 0;
+    }
+  });
+  const stateSaving = Math.min(contributed, p.state_529_deduction) * (p.state_tax / 100);
+  return { contributed, paid, back, stateSaving };
 }
 
 // One projection --------------------------------------------------------------------------------------------------
@@ -524,7 +578,7 @@ export function project(p, options = {}) {
     if (detail) {
       ages.push(age);
       totals.push(Math.max(0, total(s)));
-      accounts.push({ brokerage: s.brokerage, roth: s.roth, traditional: s.traditional, hsa: s.hsa });
+      accounts.push({ brokerage: s.brokerage, roth: s.roth, traditional: s.traditional, hsa: s.hsa, k529: total529(s) });
       targets.push(fiTarget(p, age, year));
     }
     if (age === p.end_age) break;
@@ -533,6 +587,10 @@ export function project(p, options = {}) {
     const retired = age >= retireAge;
     const purchase = age === p.purchase_age ? p.purchase_amount : 0;
     const kids = kidsAt(p, year);
+    const k529 = year529(s, p, year, retired ? 0.22 : working.ordinary);
+    // What kids cost this year out of your own accounts: living costs and college not covered by a 529, plus 529
+    // contributions, less the state tax a contribution saves and anything a 529 gives back.
+    const kidsCost = kids.cost - k529.paid + k529.contributed - k529.stateSaving - k529.back;
     const yearMarket = market(i);
     const dividends = s.brokerage * p.dividend_yield / 100;
     const interest = s.brokerage * p.interest_yield / 100;
@@ -549,7 +607,7 @@ export function project(p, options = {}) {
       const payout = p.payouts ? (p.payout_schedule || []).filter((x) => x.year === year).reduce((sum, x) => sum + x.amount, 0) * (1 - payoutTax / 100) : 0;
       // Dividends and interest stay invested; their tax comes out of pay.
       const investmentTax = dividends * working.qualified + interest * working.ordinary;
-      const surplus = takeHome + bonus + payout - hsaCost(hsa) - p.roth_ira - spendNow - kids.cost - purchase - investmentTax;
+      const surplus = takeHome + bonus + payout - hsaCost(hsa) - p.roth_ira - spendNow - kidsCost - purchase - investmentTax;
       if (i === 0) { savingThisYear = k401 + hsa + p.roth_ira + Math.max(0, surplus); firstMatch = match; }
       s.basis += dividends + interest;
       if (surplus >= 0) {
@@ -561,7 +619,7 @@ export function project(p, options = {}) {
       }
       takeHome *= 1 + p.raise / 100;
       bonus *= 1 + p.raise / 100;
-      grow(s, p, age, retireAge, yearMarket, false);
+      grow(s, p, age, retireAge, yearMarket, false, year);
     } else {
       const ss = age >= p.ss_age ? ssYearly * (p.ss_shortfall && year >= SS_SHORTFALL.year ? SS_SHORTFALL.paid : 1) : 0;
       let ordinary = interest;
@@ -581,7 +639,7 @@ export function project(p, options = {}) {
       }
       // Dividends and interest are paid out and spent first, with Social Security and any RMD.
       const cashIn = dividends + interest + ss + rmd;
-      const need = spendRetired + kids.cost + purchase - cashIn;
+      const need = spendRetired + kidsCost + purchase - cashIn;
       const ctx = { age, year, ladderFirst: p.ladder && age >= 60 ? Math.max(0, p.ladder_amount - rmd) : 0, ruleOf55, household: t.household + kids.dependents };
       const r = retiredYear(s, need, { ordinary, gains: dividends, investment: dividends + interest, ss }, ctx, p);
       if (r.surplus > 0) {
@@ -593,10 +651,13 @@ export function project(p, options = {}) {
       penalties += r.penalty;
       withdrawn += r.withdrawn + cashIn;
       if (r.shortfall > 0) depletedAge = age;
-      grow(s, p, age, retireAge, yearMarket, true);
+      grow(s, p, age, retireAge, yearMarket, true, year);
     }
 
-    if (depletedAge !== null) s.brokerage = s.traditional = s.hsa = s.roth = 0;
+    if (depletedAge !== null) {
+      s.brokerage = s.traditional = s.hsa = s.roth = s.k529Spare = 0;
+      for (const k of s.k529) k.bal = k.basis = 0;
+    }
   }
 
   const retireIndex = retireAge - p.age;

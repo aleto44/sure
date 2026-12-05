@@ -6,11 +6,11 @@
   # [key, unit] per section, in order. Sections with their own extra controls add them below the fields.
   sections = {
     you: [ [ :age, :age ], [ :end_age, :age ] ],
-    accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ], [ :hsa_cash, :money ] ],
+    accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ], [ :hsa_cash, :money ], [ :k529_balance, :money ] ],
     income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :k401_match, :percent ], [ :hsa_contribution, :money ], [ :hsa_employer, :money ], [ :roth_ira, :money ], [ :payout_tax, :percent ] ],
     spending: [],
     health: [ [ :health, :money ] ],
-    kids: [ [ :kid_cost, :money ], [ :college_cost, :money ] ],
+    kids: [ [ :kid_cost, :money ], [ :college_cost, :money ], [ :k529_contribution, :money ], [ :k529_until, :age ], [ :state_529_deduction, :money ] ],
     investing: [ [ :stocks_return, :percent ], [ :bonds_return, :percent ], [ :cash_return, :percent ], [ :inflation, :percent ],
                  [ :retire_stocks, :percent ], [ :glide_years, :age ], [ :dividend_yield, :percent ], [ :interest_yield, :percent ], [ :withdrawal_rate, :percent ] ],
     taxes: [ [ :state_tax, :percent ], [ :state_deduction, :money ], [ :ladder_amount, :money ] ],
@@ -42,13 +42,16 @@
     state_deduction: t("#{scope}.hints.state_deduction"),
     hsa_cash: t("#{scope}.hints.hsa_cash"),
     hsa_employer: t("#{scope}.hints.hsa_employer"),
+    k529_balance: live.(b[:k529_balance] || 0),
+    k529_contribution: t("#{scope}.hints.k529_contribution"),
+    state_529_deduction: t("#{scope}.hints.state_529_deduction"),
     ss_amount: t("#{scope}.hints.ss_amount")
   }
   steps = { money: 500, percent: 0.1, age: 1 }
   input_class = "w-full rounded-lg border border-secondary bg-container px-3 py-2 text-sm text-primary focus-ring privacy-sensitive"
   labels = %w[retire_at headline.at_retirement headline.lasts headline.runs_out headline.success headline.median headline.reading
               tiles.never tiles.success_hint legend.total legend.target legend.median legend.band_inner legend.band_outer
-              legend.brokerage legend.roth legend.traditional legend.hsa fields.kid_year
+              legend.brokerage legend.roth legend.traditional legend.hsa legend.k529 fields.kid_year
               spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health derived.match derived.ss]
     .index_with { |k| t("#{scope}.#{k}", age: "{age}", amount: "{amount}", percent: "{percent}", number: "{number}", now: "{now}",
                         retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}", salary: "{salary}", retire: "{retire}", years: "{years}", cut: "{cut}") }

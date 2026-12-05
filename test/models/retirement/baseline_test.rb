@@ -24,6 +24,12 @@ class Retirement::BaselineTest < ActiveSupport::TestCase
     assert_equal 9000, baseline[:roth]
     assert_equal 30000, baseline[:traditional]
     assert_equal 2500, baseline[:hsa]
+    assert_equal 0, baseline[:k529_balance]
+
+    investment("College", "529_plan", 6000)
+    baseline = Retirement::Baseline.new(@family).to_h
+    assert_equal 6000, baseline[:k529_balance]
+    assert_equal 21000, baseline[:brokerage], "a 529 isn't spending money"
   end
 
   test "Roth money in from a traditional account is a conversion, anything else a contribution" do

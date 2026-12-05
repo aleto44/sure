@@ -43,6 +43,7 @@ class Retirement::Baseline
       roth_conversions: roth_history[:conversions],
       traditional: bucket_total(:traditional).round,
       hsa: bucket_total(:hsa).round,
+      k529_balance: bucket_total(:k529).round,
       allocation: allocation,
       dividend_yield: yields[:dividends],
       interest_yield: yields[:interest],
@@ -79,6 +80,7 @@ class Retirement::Baseline
 
     def bucket_for(account)
       return :hsa if account.accountable.subtype == "hsa"
+      return :k529 if account.accountable.subtype == "529_plan"
 
       treatment = Investment::SUBTYPES.dig(account.accountable.subtype, :tax_treatment)
       BUCKETS[treatment] || (treatment.nil? ? :brokerage : nil)

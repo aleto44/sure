@@ -11,7 +11,7 @@ import {
 // The Retire page (this fork only). Reads the inputs, runs the projection in the browser, draws the chart and saves
 // the settings to the family (debounced). Everything defaults to the family's own data (the baseline); anything the
 // user typed wins, and clearing a field goes back to the default.
-const LIVE_KEYS = [ "brokerage", "brokerage_basis", "roth", "roth_contributions", "traditional", "hsa" ];
+const LIVE_KEYS = [ "brokerage", "brokerage_basis", "roth", "roth_contributions", "traditional", "hsa", "k529_balance" ];
 const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "raise", "roth_ira", "backdoor", "hsa_current", "dividend_yield", "interest_yield" ];
 const SAVE_DELAY = 600;
 const RECALC_DELAY = 150;
@@ -26,6 +26,7 @@ const COLORS = {
   roth: "var(--color-green-600)",
   traditional: "var(--color-violet-500)",
   hsa: "var(--color-yellow-600)",
+  k529: "var(--color-pink-500)",
   grid: "var(--color-gray-200)",
   axis: "var(--color-gray-500)",
 };
@@ -475,7 +476,7 @@ export default class extends Controller {
     const run = this.steady;
     const ages = run.ages;
     if (this.view === "accounts") {
-      const keys = [ "traditional", "roth", "brokerage", "hsa" ];
+      const keys = [ "traditional", "roth", "brokerage", "hsa", "k529" ];
       const rows = ages.map((age, i) => {
         const row = { age };
         for (const key of keys) row[key] = Math.max(0, this.adjust(run.accounts[i][key], age));

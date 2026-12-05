@@ -59,6 +59,10 @@ en:
         kid_cost: Cost per kid a year (ages 0-17)
         college: Pay for college
         college_cost: College per kid a year (ages 18-21)
+        k529_balance: 529 accounts
+        k529_contribution: Into each kid's 529 a year
+        k529_until: Until the kid's age
+        state_529_deduction: State tax deduction for 529 money (a year)
         stocks_return: Stocks (%/yr, before inflation)
         bonds_return: Bonds (%/yr, before inflation)
         cash_return: Cash (%/yr, before inflation)
@@ -119,6 +123,8 @@ en:
         history: Monte Carlo replays real years of stocks, bonds, cash and inflation from 1928-2025, in five-year stretches. Averaged to your assumptions keeps their ups, downs and crashes; as they happened uses history's higher averages.
         hsa_cash: Blank uses what the HSA holds today. Set it to the cash you keep, and the rest is invested (stocks while working, your retirement mix after).
         hsa_employer: Your employer's deposits don't come out of your pay; the rest of the maximum does (after the tax it saves).
+        k529_contribution: "One 529 per kid, from birth until the age below, invested in an age-based mix (mostly stocks for a baby, mostly bonds by college). College is paid from the kid's own 529 first, tax-free; what's left goes to a younger sibling, or for the last kid is withdrawn, its growth taxed plus a 10% penalty. 529 money counts in your totals."
+        state_529_deduction: North Carolina has none; some states deduct contributions up to a yearly amount.
         ss_amount: Blank uses the estimate below. Type a figure from your ssa.gov statement to use that instead.
         ss_shortfall: "The Social Security trust fund is projected to run short in 2033, after which about 77% of benefits can be paid unless Congress acts (Trustees' 2025 report)."
         state_deduction: Blank uses North Carolina's ($12,750 single, $25,500 joint).
@@ -162,4 +168,5 @@ en:
         roth: Roth
         traditional: Traditional
         hsa: HSA
+        k529: "529"
       footnote: A rough estimate, not advice.

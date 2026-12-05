@@ -6,7 +6,7 @@ class RetirementsController < ApplicationController
     brokerage brokerage_basis roth roth_contributions traditional hsa
     take_home bonus raise k401 k401_match roth_ira backdoor hsa_contribution hsa_employer hsa_cash payouts payout_tax
     health aca medicaid
-    kid_cost college college_cost
+    kid_cost college college_cost k529_balance k529_contribution k529_until state_529_deduction
     stocks_return bonds_return cash_return inflation retire_stocks glide_years history
     dividend_yield interest_yield withdrawal_rate
     ladder ladder_amount
