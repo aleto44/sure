@@ -18,16 +18,19 @@ class RetirementsControllerTest < ActionDispatch::IntegrationTest
       assert_equal 50, plan["retire_age"]
       assert baseline.key?("brokerage")
     end
-    assert_select "[data-retirement-target='field'][data-key='expenses']"
+    assert_select "[data-retirement-target='field'][data-key='take_home']"
+    assert_select "[data-retirement-target='spending']"
   end
 
   test "saves the settings it knows and drops the rest" do
-    patch retirement_path, params: { plan: { retire_age: 47, expenses: 61000, kids: [ 2028, 2030 ], ladder: false, secret: "x" } }, as: :json
+    patch retirement_path, params: { plan: { retire_age: 47, kids: [ 2028, 2030 ], ladder: false, secret: "x",
+                                            spending_now: { "Home" => 30000 }, spending_retire: { "Travel" => 150 } } }, as: :json
 
     assert_response :no_content
     plan = @family.reload.retirement_plan
     assert_equal 47, plan["retire_age"]
-    assert_equal 61000, plan["expenses"]
+    assert_equal({ "Home" => 30000.0 }, plan["spending_now"])
+    assert_equal({ "Travel" => 150.0 }, plan["spending_retire"])
     assert_equal [ 2028, 2030 ], plan["kids"]
     assert_equal false, plan["ladder"]
     assert_not plan.key?("secret")

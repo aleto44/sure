@@ -60,10 +60,42 @@ class Retirement::BaselineTest < ActiveSupport::TestCase
 
     assert_equal 24, baseline[:paychecks]
     assert_in_delta 24 * 4160, baseline[:take_home], 1
-    assert_equal 30000, baseline[:bonus]
     assert_equal [ 2026, 2025, 2024 ], baseline[:bonus_years].map { |y| y[:year] }
+    assert_equal [ 30000 ] * 3, baseline[:bonus_years].map { |y| y[:cash] }
     # 4000 -> 4160 over two years is 2% a year, less the assumed 3% inflation
     assert_in_delta(-1.0, baseline[:raise], 0.05)
+  end
+
+  test "what each bucket holds, and the taxable account's yields" do
+    bond = Security.create!(ticker: "BND", name: "Total Bond Market ETF")
+    stock = Security.create!(ticker: "VTI", name: "Total Stock Market ETF")
+    @brokerage.holdings.create!(security: bond, date: Date.current, qty: 10, price: 500, amount: 5000, currency: "USD")
+    @brokerage.holdings.create!(security: stock, date: Date.current, qty: 10, price: 1000, amount: 10000, currency: "USD")
+    create_transaction(account: @brokerage, amount: -300, date: Date.current - 30, name: "VTI DIVIDEND")
+    create_transaction(account: @brokerage, amount: -42, date: Date.current - 20, name: "Interest earned")
+
+    baseline = Retirement::Baseline.new(@family).to_h
+    mix = baseline[:allocation][:brokerage]
+
+    # 21,000 in all: 10,000 stocks, 5,000 bonds, 5,000 uninvested cash and 1,000 in checking
+    assert_in_delta 10.0 / 21, mix[:stocks], 0.002
+    assert_in_delta 5.0 / 21, mix[:bonds], 0.002
+    assert_in_delta 6.0 / 21, mix[:cash], 0.002
+    assert_equal({ stocks: 0.0, bonds: 0.0, cash: 1.0 }, baseline[:allocation][:hsa])
+    assert_in_delta 300.0 / 21000 * 100, baseline[:dividend_yield], 0.01
+    assert_in_delta 42.0 / 21000 * 100, baseline[:interest_yield], 0.01
+  end
+
+  test "spending by category leaves taxes out" do
+    groceries = @family.categories.create!(name: "Groceries (test)", color: "#4da568")
+    taxes = @family.categories.create!(name: "Federal Tax", color: "#db5a54")
+    create_transaction(account: @checking, amount: 500, date: Date.current - 10, name: "Store", category: groceries)
+    create_transaction(account: @checking, amount: 2000, date: Date.current - 10, name: "IRS", category: taxes)
+
+    names = Retirement::Baseline.new(@family).to_h[:spending][:categories].map { |c| c[:name] }
+
+    assert_includes names, "Groceries (test)"
+    assert_not_includes names, "Federal Tax"
   end
 
   private

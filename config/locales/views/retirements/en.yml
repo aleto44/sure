@@ -3,7 +3,7 @@ en:
   retirements:
     show:
       title: Retire
-      subtitle: When you could stop working, starting from your real balances. Everything is in today's dollars unless you switch to future dollars.
+      subtitle: When you could stop working, starting from your own balances, pay and spending. Everything is in today's dollars unless you switch to future dollars.
       views:
         aria_label: Projection
         steady: Steady
@@ -15,15 +15,15 @@ en:
         future: Future $
       retire_at: Retire at %{age}
       reset: Reset everything to the defaults
-      reset_confirm: Reset every setting on this page? Balances go back to your live ones.
-      saved: Saved
+      reset_confirm: Reset every setting on this page? Everything goes back to what your data shows (your age is kept).
       sections:
         you: You & timeline
         accounts: Accounts today
         income: Income & saving
         spending: Spending
+        health: Health insurance before 65
         kids: Kids
-        market: Market
+        investing: Investing
         taxes: Taxes & early access
         social_security: Social Security
         purchase: Big one-time purchase
@@ -41,61 +41,98 @@ en:
         hsa: HSA
         take_home: Regular take-home pay a year (after taxes and 401(k))
         bonus: Bonus a year, after tax
-        k401: 401(k) + match a year
-        roth_ira: Roth IRA a year (from take-home)
-        hsa_contribution: HSA a year (from pay)
         raise: Raises above inflation (%/yr)
+        k401: 401(k) + employer match a year
+        roth_ira: IRA a year (from take-home)
+        backdoor: Backdoor Roth (through a traditional IRA)
+        hsa_contribution: HSA a year (from pay)
         payouts: Count deferred pay still to come
-        payout_tax: Tax on deferred pay (%)
-        expenses: Spending a year now
-        retire_spending: Spending in retirement (% of now)
-        health: Health insurance before 65 (a year)
+        payout_tax: Tax on deferred pay (%, blank = your marginal rate)
+        health: Full price a year (benchmark plan)
+        aca: ACA subsidies
+        medicaid: Medicaid at low income (your state expanded it)
         kid_count: Kids
         kid_year: Kid %{number} arrives in
         kid_cost: Cost per kid a year (ages 0-17)
         college: Pay for college
         college_cost: College per kid a year (ages 18-21)
-        return_working: Return while working (%/yr, before inflation)
-        return_retired: Return once retired (%/yr, before inflation)
+        stocks_return: Stocks (%/yr, before inflation)
+        bonds_return: Bonds (%/yr, before inflation)
+        cash_return: Cash (%/yr, before inflation)
         inflation: Inflation (%/yr)
-        volatility: Volatility (% a year, Monte Carlo)
+        retire_stocks: Stocks once retired (%)
+        glide_years: Years to shift into that mix
+        dividend_yield: Taxable dividends (% of balance)
+        interest_yield: Taxable interest (% of balance)
         withdrawal_rate: Withdrawal rate for the FI target (%)
+        history: Monte Carlo market history
+        history_adjusted: Real years, averaged to my return assumptions
+        history_raw: Real years, as they happened
         state_tax: State income tax (%)
+        state_deduction: State standard deduction
         ladder: Roth conversion ladder
         ladder_amount: Convert a year
         ss_amount: Social Security a year
         ss_age: Starting at age
         purchase_amount: Amount
         purchase_age: At age
+      spending:
+        category: Category
+        now: Now, a year
+        retire: Retired %
+        total: "Now %{now} a year; in retirement %{retired}"
+      derived:
+        gross: "Worked back from your take-home pay: about %{amount} gross, a %{bracket} federal bracket. Dividends are taxed at %{qualified}, interest at %{ordinary} (with state and the 3.8% investment tax)."
+        payout_tax: "Deferred pay is taxed at %{percent}."
+        health: "First year retired before 65: %{amount} (from that year's income)."
       hints:
         live: "Live: %{amount}"
+        mix: "%{stocks} stocks, %{bonds} bonds, %{cash} cash"
         live_reset: Use live balances
         take_home: "From your paychecks: %{count} a year, the latest %{amount}."
-        bonus: "Counted the year it's earned, deferred part included (after an assumed 40% tax): %{list}. The default is their average."
-        raise: "Your paychecks two years apart grew %{percent}% a year more than inflation."
-        k401: Your 401(k) provider reports balances, not contributions. The 2026 limit is $24,500, plus any employer match.
+        bonus: "Counted the year it's earned, deferred part included: %{list}. The default is their average after tax."
+        bonus_year: "%{year} %{cash} cash + %{deferred} deferred"
+        raise: "Your paychecks two years apart, at the same point in the year, grew %{percent}% a year more than inflation."
+        k401: Your 401(k) provider reports balances, not contributions. The 2026 limit is $24,500 plus any employer match; catch-ups from 50 are added on their own.
         roth_ira: "Moved into IRAs over the last 12 months: %{amount} (and %{taxable} into brokerage accounts)."
-        expenses: "Last 12 months in Money: %{amount} (%{list})."
-        conversions: "Conversions by year: %{list}. Each becomes withdrawable five years after."
+        backdoor: Each year's money then waits five years before it can come out early, like a conversion.
         payouts: "Deferred pay already earned, still to come (before tax): %{list}. Counted only while you're working."
         no_payouts: No deferred pay is scheduled.
+        payout_tax: Blank uses your marginal rate (federal, state and Medicare).
+        conversions: "Conversions by year: %{list}. Each becomes withdrawable five years after."
+        spending: "Your spending by category, a year, averaged over the last %{months} months (last 12 months: %{last_year}). Taxes are left out: the projection works them out. Change any line, and set how much of it you'd keep in retirement."
+        spending_reset: Back to your data
+        health: Retiring before 65 means buying your own insurance. This is the plan's price before any subsidy.
+        aca: Subsidies follow your income each year (2026 rules, none above 400% of the poverty line), so the conversion ladder and withdrawals change what you pay.
+        medicaid: Below 138% of the poverty line you'd qualify for Medicaid instead.
+        retire_stocks: Your accounts today are what they hold (above). From retirement on, everything is this share stocks and the rest bonds.
+        glide_years: Before retiring, shift gradually over this many years.
+        yields: From your taxable accounts over the last 12 months. Taxed every year while you work; spent first once retired.
+        returns: Averages over a long horizon. US stocks averaged 11.9% a year (1928-2025), 10-year Treasury bonds 4.8%, bills 3.4%, with 3.1% inflation.
+        history: Monte Carlo replays real years of stocks, bonds, cash and inflation from 1928-2025, in five-year stretches. Averaged to your assumptions keeps their ups, downs and crashes; as they happened uses history's higher averages.
+        state_deduction: Blank uses North Carolina's ($12,750 single, $25,500 joint).
         ladder: While retired before 59½, moves this much a year from traditional to Roth (taxed then, spendable five years later). From 60, the same amount comes out of traditional first.
         rule_of_55: Retiring at 55 or later unlocks 401(k) money without the penalty (rule of 55).
+        taxes: "Included: 2026 federal brackets and capital-gains rates, the 3.8% tax on investment income, tax on Social Security, required minimum distributions from 75."
       tiles:
         fi_age: FI age
         fi_age_hint: Savings reach the FI target
         earliest_steady: Earliest retirement
         earliest_steady_hint: Money lasts with steady returns
         earliest_safe: Earliest with 90% odds
-        earliest_safe_hint: Monte Carlo, 250 paths
+        earliest_safe_hint: Monte Carlo on market history
         success: Monte Carlo success
         success_hint: Money lasts to %{age}
         saving: Saving this year
-        saving_hint: 401(k), Roth, HSA and the rest of take-home
+        saving_hint: 401(k), IRA, HSA and what's left of pay
+        spending: Spending in retirement
+        spending_hint: A year, by category
+        health: Health insurance
+        health_hint: First year retired before 65
         penalties: Early-withdrawal penalties
         penalties_hint: Total over retirement
-        tax_rate: Average tax on withdrawals
-        tax_rate_hint: Federal and state, in retirement
+        tax_rate: Average tax in retirement
+        tax_rate_hint: Of the money you live on
         never: Not by %{age}
       headline:
         at_retirement: at retirement (age %{age})
@@ -114,4 +151,4 @@ en:
         roth: Roth
         traditional: Traditional
         hsa: HSA
-      footnote: A rough estimate, not advice. Not modelled - taxes on Social Security, required minimum distributions, state deductions and asset allocation.
+      footnote: A rough estimate, not advice.

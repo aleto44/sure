@@ -5,16 +5,18 @@ import {
   project,
   monteCarlo,
   earliestSteady,
-  earliestSafe,
+  workingTaxes,
 } from "utils/retirement_projection";
 
 // The Retire page (this fork only). Reads the inputs, runs the projection in the browser, draws the chart and saves
-// the settings to the family (debounced). Balances, take-home pay and spending default to the family's live figures
-// (the baseline); anything the user typed wins.
+// the settings to the family (debounced). Everything defaults to the family's own data (the baseline); anything the
+// user typed wins, and clearing a field goes back to the default.
 const LIVE_KEYS = [ "brokerage", "brokerage_basis", "roth", "roth_contributions", "traditional", "hsa" ];
-const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "bonus", "raise", "roth_ira", "expenses" ];
+const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "raise", "roth_ira", "backdoor", "dividend_yield", "interest_yield" ];
 const SAVE_DELAY = 600;
-const RECALC_DELAY = 120;
+const RECALC_DELAY = 150;
+const SEARCH_PATHS = 250;
+const SAFE_ODDS = 0.9;
 
 const COLORS = {
   target: "var(--color-yellow-600)",
@@ -31,7 +33,7 @@ const COLORS = {
 export default class extends Controller {
   static targets = [
     "field", "headline", "subline", "reading", "chart", "legend", "retireSlider", "retireLabel",
-    "tile", "viewButton", "dollarsButton", "kids", "kidCount",
+    "tile", "viewButton", "dollarsButton", "kids", "kidCount", "spending", "spendingTotal", "derived",
   ];
   static values = { baseline: Object, plan: Object, labels: Object, url: String, currency: String };
 
@@ -49,23 +51,42 @@ export default class extends Controller {
     this.observer?.disconnect();
     clearTimeout(this.saveTimer);
     clearTimeout(this.recalcTimer);
-    clearTimeout(this.searchTimer);
+    this.searchToken = null;
   }
 
-  // Settings as the model sees them: saved values over live ones over defaults.
+  // Settings as the model sees them ------------------------------------------------------------------------------
+
   params() {
     const b = this.baselineValue;
     const p = { ...DEFAULTS };
-    for (const key of BASELINE_KEYS) if (b[key] !== undefined) p[key] = b[key];
-    Object.assign(p, this.settings);
+    for (const key of BASELINE_KEYS) if (b[key] !== undefined && b[key] !== null) p[key] = b[key];
+    p.spending_now = Object.fromEntries((b.spending?.categories || []).map((c) => [ c.name, c.amount ]));
+    const saved = { ...this.settings };
+    const spendingNow = saved.spending_now || {};
+    delete saved.spending_now;
+    Object.assign(p, saved);
+    Object.assign(p.spending_now, spendingNow);
     p.year = b.year;
+    p.allocation = b.allocation;
     p.roth_conversions = b.roth_conversions || [];
     p.payout_schedule = b.payouts || [];
     p.kids = (this.settings.kids || []).map(Number);
-    // An age typed in an earlier year moves on by itself.
     if (this.settings.age !== undefined && this.settings.age_year) p.age = this.settings.age + (b.year - this.settings.age_year);
+    if (this.settings.bonus === undefined) p.bonus = this.defaultBonus(p);
     p.retire_age = Math.min(Math.max(p.retire_age, p.age + 1), p.end_age - 1);
     return p;
+  }
+
+  // The bonus default: each recent year's cash bonus plus the deferred part (taxed at the marginal rate), averaged.
+  defaultBonus(p) {
+    const years = this.baselineValue.bonus_years || [];
+    if (!years.length) return 0;
+    let bonus = years.reduce((s, y) => s + y.cash + y.deferred * 0.6, 0) / years.length;
+    for (let i = 0; i < 2; i++) {
+      const tax = p.payout_tax ?? workingTaxes(p, p.take_home + bonus, p.k401, p.hsa_contribution).pay * 100;
+      bonus = years.reduce((s, y) => s + y.cash + y.deferred * (1 - tax / 100), 0) / years.length;
+    }
+    return Math.round(bonus);
   }
 
   fill() {
@@ -76,17 +97,20 @@ export default class extends Controller {
       else field.value = value ?? "";
     }
     this.renderKids(p);
+    this.renderSpending(p);
     this.syncSlider(p);
     this.markButtons();
   }
+
+  // Input ---------------------------------------------------------------------------------------------------------
 
   changed(event) {
     const field = event.target;
     const key = field.dataset.key;
     if (field.dataset.kind === "flag") this.settings[key] = field.checked;
     else if (field.dataset.kind === "text") this.settings[key] = field.value;
+    else if (field.value === "") delete this.settings[key];
     else {
-      if (field.value === "") return;
       const n = Number(field.value);
       if (!Number.isFinite(n)) return;
       this.settings[key] = n;
@@ -94,6 +118,30 @@ export default class extends Controller {
     if (key === "age") this.settings.age_year = this.baselineValue.year;
     if (key === "age" || key === "end_age") this.syncSlider(this.params());
     this.scheduleRecalc();
+    this.scheduleSave();
+  }
+
+  spendingChanged(event) {
+    const { category, part } = event.target.dataset;
+    const store = part === "now" ? "spending_now" : "spending_retire";
+    const map = { ...(this.settings[store] || {}) };
+    if (event.target.value === "") delete map[category];
+    else {
+      const n = Number(event.target.value);
+      if (!Number.isFinite(n)) return;
+      map[category] = n;
+    }
+    this.settings[store] = map;
+    this.updateSpendingTotal(this.params());
+    this.scheduleRecalc();
+    this.scheduleSave();
+  }
+
+  resetSpending() {
+    delete this.settings.spending_now;
+    delete this.settings.spending_retire;
+    this.renderSpending(this.params());
+    this.recalc();
     this.scheduleSave();
   }
 
@@ -160,12 +208,19 @@ export default class extends Controller {
 
   reset(event) {
     if (!window.confirm(event.currentTarget.dataset.confirmText)) return;
-    this.settings = {};
+    const { age, age_year: ageYear } = this.settings;
+    this.settings = age === undefined ? {} : { age, age_year: ageYear };
     this.view = "steady";
     this.dollars = "today";
     this.fill();
     this.recalc();
     this.scheduleSave();
+  }
+
+  // Inputs built here ---------------------------------------------------------------------------------------------
+
+  inputClass() {
+    return this.fieldTargets.find((f) => f.type === "number")?.className || "";
   }
 
   renderKids(p) {
@@ -177,17 +232,56 @@ export default class extends Controller {
       const span = document.createElement("span");
       span.className = "text-sm text-secondary";
       span.textContent = label.replace("{number}", index + 1);
-      const input = document.createElement("input");
-      input.type = "number";
-      input.inputMode = "numeric";
-      input.step = "1";
-      input.value = year;
+      const input = this.numberInput(year, "input->retirement#kidChanged");
       input.dataset.index = index;
-      input.dataset.action = "input->retirement#kidChanged";
-      input.className = this.fieldTargets.find((f) => f.type === "number")?.className || "";
       wrapper.append(span, input);
       return wrapper;
     }));
+  }
+
+  numberInput(value, action) {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.inputMode = "decimal";
+    input.step = "any";
+    input.value = value ?? "";
+    input.dataset.action = action;
+    input.className = this.inputClass();
+    return input;
+  }
+
+  // One row per category: spending now (a year) and the share kept in retirement.
+  renderSpending(p) {
+    const names = Object.keys(p.spending_now);
+    const header = document.createElement("div");
+    header.className = "grid grid-cols-[1fr_7rem_5rem] gap-2 text-xs text-secondary";
+    for (const key of [ "spending.category", "spending.now", "spending.retire" ]) {
+      const cell = document.createElement("span");
+      cell.textContent = this.label(key);
+      header.append(cell);
+    }
+    const rows = names.map((name) => {
+      const row = document.createElement("div");
+      row.className = "grid grid-cols-[1fr_7rem_5rem] gap-2 items-center";
+      const label = document.createElement("span");
+      label.className = "text-sm text-primary truncate";
+      label.textContent = name;
+      const now = this.numberInput(Math.round(p.spending_now[name]), "input->retirement#spendingChanged");
+      Object.assign(now.dataset, { category: name, part: "now" });
+      now.classList.add("privacy-sensitive");
+      const retire = this.numberInput(p.spending_retire?.[name] ?? 100, "input->retirement#spendingChanged");
+      Object.assign(retire.dataset, { category: name, part: "retire" });
+      row.append(label, now, retire);
+      return row;
+    });
+    this.spendingTarget.replaceChildren(header, ...rows);
+    this.updateSpendingTotal(p);
+  }
+
+  updateSpendingTotal(p) {
+    const now = Object.values(p.spending_now).reduce((s, v) => s + (Number(v) || 0), 0);
+    const retired = Object.entries(p.spending_now).reduce((s, [ k, v ]) => s + (Number(v) || 0) * ((p.spending_retire?.[k] ?? 100) / 100), 0);
+    this.spendingTotalTarget.textContent = this.label("spending.total", { now: this.money(now), retired: this.money(retired) });
   }
 
   syncSlider(p) {
@@ -207,6 +301,8 @@ export default class extends Controller {
     button.classList.toggle("segmented-control__segment--active", active);
     button.setAttribute("aria-pressed", String(active));
   }
+
+  // Saving and recalculating ---------------------------------------------------------------------------------------
 
   scheduleRecalc() {
     clearTimeout(this.recalcTimer);
@@ -237,20 +333,47 @@ export default class extends Controller {
     this.steady = project(p);
     this.mc = monteCarlo(p);
     this.render();
-    // The searches don't depend on the chosen retirement age and take a moment: rerun them only when something
-    // else changed, after the chart has painted.
+    this.renderDerived();
+    // The searches don't depend on the chosen retirement age and take a moment: rerun them only when something else
+    // changed, a step at a time so the page stays responsive.
     const { retire_age: _ignored, ...rest } = p;
     const signature = JSON.stringify(rest);
     if (signature === this.searchSignature) return;
     this.searchSignature = signature;
     this.earliest = null;
     this.renderTiles();
-    clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => {
-      this.earliest = { steady: earliestSteady(p), safe: earliestSafe(p) };
-      this.renderTiles();
-    }, 0);
+    this.search(p);
   }
+
+  async search(p) {
+    const token = {};
+    this.searchToken = token;
+    const stale = () => this.searchToken !== token;
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+    await pause();
+    if (stale()) return;
+    const steady = earliestSteady(p);
+    let low = p.age + 1;
+    let high = p.end_age - 1;
+    let safe = null;
+    await pause();
+    if (stale()) return;
+    if (monteCarlo(p, high, SEARCH_PATHS, false).success >= SAFE_ODDS) {
+      while (low < high) {
+        await pause();
+        if (stale()) return;
+        const mid = Math.floor((low + high) / 2);
+        if (monteCarlo(p, mid, SEARCH_PATHS, false).success >= SAFE_ODDS) high = mid;
+        else low = mid + 1;
+      }
+      safe = low;
+    }
+    if (stale()) return;
+    this.earliest = { steady, safe };
+    this.renderTiles();
+  }
+
+  // Display -------------------------------------------------------------------------------------------------------
 
   // Today's dollars, or inflated to the year they'd be spent.
   adjust(value, age) {
@@ -260,20 +383,39 @@ export default class extends Controller {
 
   money(value) {
     const abs = Math.abs(value);
-    const format = (n, suffix, digits) => `${n.toFixed(digits)}${suffix}`;
     let text;
-    if (abs >= 1e6) text = format(abs / 1e6, "M", abs >= 1e7 ? 1 : 2);
-    else if (abs >= 1e3) text = format(abs / 1e3, "k", 0);
-    else text = format(abs, "", 0);
+    if (abs >= 1e6) text = `${(abs / 1e6).toFixed(abs >= 1e7 ? 1 : 2)}M`;
+    else if (abs >= 1e3) text = `${(abs / 1e3).toFixed(0)}k`;
+    else text = abs.toFixed(0);
     const symbol = new Intl.NumberFormat(undefined, { style: "currency", currency: this.currencyValue || "USD", maximumFractionDigits: 0 })
       .formatToParts(0).find((part) => part.type === "currency")?.value || "$";
     return `${value < 0 ? "-" : ""}${symbol}${text}`;
+  }
+
+  percent(rate, digits = 0) {
+    return `${(rate * 100).toFixed(digits)}%`;
   }
 
   label(key, values = {}) {
     let text = this.labelsValue[key] || key;
     for (const [ name, value ] of Object.entries(values)) text = text.replaceAll(`{${name}}`, value);
     return text;
+  }
+
+  // Figures the model works out from the inputs, shown where they're used.
+  renderDerived() {
+    const run = this.steady;
+    const w = run.working;
+    const values = {
+      gross: this.label("derived.gross", { amount: this.money(w.gross), bracket: this.percent(w.federal), ordinary: this.percent(w.ordinary, 1), qualified: this.percent(w.qualified, 1) }),
+      payout_tax: this.label("derived.payout_tax", { percent: this.percent(run.payoutTax / 100, 1) }),
+      health: this.label("derived.health", { amount: this.money(run.firstHealth) }),
+    };
+    for (const el of this.derivedTargets) el.textContent = values[el.dataset.derived] || "";
+    const payoutTax = this.fieldTargets.find((f) => f.dataset.key === "payout_tax");
+    if (payoutTax) payoutTax.placeholder = run.payoutTax.toFixed(1);
+    const bonus = this.fieldTargets.find((f) => f.dataset.key === "bonus");
+    if (bonus && this.settings.bonus === undefined && document.activeElement !== bonus) bonus.value = this.p.bonus;
   }
 
   render() {
@@ -307,8 +449,10 @@ export default class extends Controller {
       earliest_safe: this.earliest ? (this.earliest.safe ?? never) : "…",
       success: `${Math.round(this.mc.success * 100)}%`,
       saving: this.money(run.savingThisYear),
+      spending: this.money(run.spendRetired),
+      health: this.money(run.firstHealth),
       penalties: this.money(run.penalties),
-      tax_rate: `${(run.taxRate * 100).toFixed(1)}%`,
+      tax_rate: this.percent(run.taxRate, 1),
     };
     for (const tile of this.tileTargets) tile.textContent = values[tile.dataset.tile];
     const hint = this.element.querySelector("[data-tile-hint='success']");
@@ -384,11 +528,12 @@ export default class extends Controller {
         .attr("d", area).attr("fill", (s) => COLORS[s.key]).attr("fill-opacity", 0.75);
       for (const key of [ ...data.keys ].reverse()) legend.push([ COLORS[key], this.label(`legend.${key}`) ]);
     } else if (data.kind === "bands") {
-      const band = (lo, hi) => d3.area().x((d) => x(d.age)).y0((d) => y(Math.min(d[lo], y.domain()[1]))).y1((d) => y(Math.min(d[hi], y.domain()[1]))).curve(d3.curveMonotoneX);
+      const top = y.domain()[1];
+      const band = (lo, hi) => d3.area().x((d) => x(d.age)).y0((d) => y(Math.min(d[lo], top))).y1((d) => y(Math.min(d[hi], top))).curve(d3.curveMonotoneX);
       svg.append("path").datum(data.bands).attr("d", band("p10", "p90")).attr("fill", COLORS.band).attr("fill-opacity", 0.12);
       svg.append("path").datum(data.bands).attr("d", band("p25", "p75")).attr("fill", COLORS.band).attr("fill-opacity", 0.22);
       svg.append("path").datum(data.bands)
-        .attr("d", d3.line().x((d) => x(d.age)).y((d) => y(Math.min(d.p50, y.domain()[1]))).curve(d3.curveMonotoneX))
+        .attr("d", d3.line().x((d) => x(d.age)).y((d) => y(Math.min(d.p50, top))).curve(d3.curveMonotoneX))
         .attr("fill", "none").attr("stroke", COLORS.median).attr("stroke-width", 2);
       legend.push([ COLORS.median, this.label("legend.median") ], [ COLORS.band, this.label("legend.band_inner"), 0.3 ], [ COLORS.band, this.label("legend.band_outer"), 0.12 ]);
     } else {
@@ -399,13 +544,13 @@ export default class extends Controller {
     }
 
     if (data.target?.length) {
-      svg.append("path").datum(data.target.map((d) => ({ ...d, value: Math.min(d.value, y.domain()[1]) })))
+      const top = y.domain()[1];
+      svg.append("path").datum(data.target.map((d) => ({ ...d, value: Math.min(d.value, top) })))
         .attr("d", d3.line().x((d) => x(d.age)).y((d) => y(d.value)).curve(d3.curveStepAfter))
         .attr("fill", "none").attr("stroke", COLORS.target).attr("stroke-width", 1.5).attr("stroke-dasharray", "4,3");
       legend.push([ COLORS.target, this.label("legend.target") ]);
     }
 
-    // Retirement marker
     svg.append("line")
       .attr("x1", x(p.retire_age)).attr("x2", x(p.retire_age))
       .attr("y1", margin.top).attr("y2", height - margin.bottom)

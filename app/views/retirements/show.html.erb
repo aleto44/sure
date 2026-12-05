@@ -1,36 +1,62 @@
 <%
   money = ->(amount) { format_money(Money.new(amount, Current.family.currency), precision: 0) }
+  pct = ->(share) { "#{(share.to_f * 100).round}%" }
   b = @baseline
   scope = "retirements.show"
-  # [key, unit] per section. Units: money, percent, age, year.
+  # [key, unit] per section, in order. Sections with their own extra controls add them below the fields.
   sections = {
     you: [ [ :age, :age ], [ :end_age, :age ] ],
     accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ] ],
-    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :roth_ira, :money ], [ :hsa_contribution, :money ] ],
-    spending: [ [ :expenses, :money ], [ :retire_spending, :percent ], [ :health, :money ] ],
+    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :roth_ira, :money ], [ :hsa_contribution, :money ], [ :payout_tax, :percent ] ],
+    spending: [],
+    health: [ [ :health, :money ] ],
     kids: [ [ :kid_cost, :money ], [ :college_cost, :money ] ],
-    market: [ [ :return_working, :percent ], [ :return_retired, :percent ], [ :inflation, :percent ], [ :volatility, :percent ], [ :withdrawal_rate, :percent ] ],
-    taxes: [ [ :state_tax, :percent ], [ :ladder_amount, :money ] ],
+    investing: [ [ :stocks_return, :percent ], [ :bonds_return, :percent ], [ :cash_return, :percent ], [ :inflation, :percent ],
+                 [ :retire_stocks, :percent ], [ :glide_years, :age ], [ :dividend_yield, :percent ], [ :interest_yield, :percent ], [ :withdrawal_rate, :percent ] ],
+    taxes: [ [ :state_tax, :percent ], [ :state_deduction, :money ], [ :ladder_amount, :money ] ],
     social_security: [ [ :ss_amount, :money ], [ :ss_age, :age ] ],
     purchase: [ [ :purchase_amount, :money ], [ :purchase_age, :age ] ]
   }
   live = ->(amount) { t("#{scope}.hints.live", amount: money.(amount)) }
+  mix = ->(m) { m && t("#{scope}.hints.mix", stocks: pct.(m[:stocks]), bonds: pct.(m[:bonds]), cash: pct.(m[:cash])) }
+  allocation = b[:allocation] || {}
   field_hints = {
-    brokerage: live.(b[:brokerage]), brokerage_basis: live.(b[:brokerage_basis]), roth: live.(b[:roth]),
-    roth_contributions: live.(b[:roth_contributions]), traditional: live.(b[:traditional]), hsa: live.(b[:hsa]),
+    brokerage: [ live.(b[:brokerage]), mix.(allocation[:brokerage]) ].compact.join(" · "),
+    brokerage_basis: live.(b[:brokerage_basis]),
+    roth: [ live.(b[:roth]), mix.(allocation[:roth]) ].compact.join(" · "),
+    roth_contributions: live.(b[:roth_contributions]),
+    traditional: [ live.(b[:traditional]), mix.(allocation[:traditional]) ].compact.join(" · "),
+    hsa: [ live.(b[:hsa]), mix.(allocation[:hsa]) ].compact.join(" · "),
     take_home: (t("#{scope}.hints.take_home", count: b[:paychecks], amount: money.(b[:latest_paycheck])) if b[:paychecks]),
-    bonus: (t("#{scope}.hints.bonus", list: b[:bonus_years].map { |y| "#{y[:year]} #{money.(y[:amount])}" }.join(", ")) if b[:bonus_years].present?),
+    bonus: (t("#{scope}.hints.bonus", list: b[:bonus_years].map { |y| t("#{scope}.hints.bonus_year", year: y[:year], cash: money.(y[:cash]), deferred: money.(y[:deferred])) }.join("; ")) if b[:bonus_years].present?),
     raise: (t("#{scope}.hints.raise", percent: b[:raise]) if b[:raise]),
     k401: t("#{scope}.hints.k401"),
     roth_ira: t("#{scope}.hints.roth_ira", amount: money.(b[:roth_ira] || 0), taxable: money.(b[:taxable_contributions] || 0)),
-    expenses: t("#{scope}.hints.expenses", amount: money.(b[:expenses]), list: Array(b[:top_expenses]).map { |c| "#{c[:name]} #{money.(c[:amount])}" }.join(", "))
+    payout_tax: t("#{scope}.hints.payout_tax"),
+    health: t("#{scope}.hints.health"),
+    retire_stocks: t("#{scope}.hints.retire_stocks"),
+    glide_years: t("#{scope}.hints.glide_years"),
+    dividend_yield: t("#{scope}.hints.yields"),
+    stocks_return: t("#{scope}.hints.returns"),
+    state_deduction: t("#{scope}.hints.state_deduction")
   }
-  steps = { money: 500, percent: 0.1, age: 1, year: 1 }
+  steps = { money: 500, percent: 0.1, age: 1 }
   input_class = "w-full rounded-lg border border-secondary bg-container px-3 py-2 text-sm text-primary focus-ring privacy-sensitive"
-  labels = %w[headline.at_retirement headline.lasts headline.runs_out headline.success headline.median headline.reading
-              retire_at tiles.never tiles.success_hint legend.total legend.target legend.median legend.band_inner legend.band_outer
-              legend.brokerage legend.roth legend.traditional legend.hsa fields.kid_year saved]
-    .index_with { |k| t("#{scope}.#{k}", age: "{age}", amount: "{amount}", percent: "{percent}", number: "{number}") }
+  labels = %w[retire_at headline.at_retirement headline.lasts headline.runs_out headline.success headline.median headline.reading
+              tiles.never tiles.success_hint legend.total legend.target legend.median legend.band_inner legend.band_outer
+              legend.brokerage legend.roth legend.traditional legend.hsa fields.kid_year
+              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health]
+    .index_with { |k| t("#{scope}.#{k}", age: "{age}", amount: "{amount}", percent: "{percent}", number: "{number}", now: "{now}",
+                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}") }
+  toggle = ->(key) { render DS::Toggle.new(id: "retirement_#{key}", name: "retirement[#{key}]", data: { retirement_target: "field", key: key, kind: "flag", action: "change->retirement#changed" }) }
+  toggle_row = ->(key, hint = nil) do
+    tag.div(class: "space-y-1") do
+      safe_join([
+        tag.div(class: "flex items-center justify-between gap-3") { safe_join([ tag.span(t("#{scope}.fields.#{key}"), class: "text-sm text-secondary"), toggle.(key) ]) },
+        (tag.p(hint, class: "text-xs text-subdued privacy-sensitive") if hint)
+      ].compact)
+    end
+  end
 %>
 <% content_for :title, t("#{scope}.title") %>
 
@@ -76,8 +102,8 @@
     </label>
   </section>
 
-  <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-    <% %w[fi_age earliest_steady earliest_safe success saving penalties tax_rate].each do |tile| %>
+  <section class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+    <% %w[earliest_safe earliest_steady success fi_age saving spending health tax_rate penalties].each do |tile| %>
       <div class="bg-container rounded-xl shadow-border-xs p-3">
         <p class="text-xs text-secondary"><%= t("#{scope}.tiles.#{tile}") %></p>
         <p class="text-lg font-semibold text-primary privacy-sensitive" data-retirement-target="tile" data-tile="<%= tile %>">…</p>
@@ -88,7 +114,7 @@
 
   <div class="space-y-3">
     <% sections.each do |section, fields| %>
-      <%= render DS::Disclosure.new(title: t("#{scope}.sections.#{section}"), variant: :card, open: section == :accounts) do |disclosure| %>
+      <%= render DS::Disclosure.new(title: t("#{scope}.sections.#{section}"), variant: :card, open: section.in?(%i[accounts spending])) do |disclosure| %>
         <% disclosure.with_summary_content do %>
           <div class="flex items-center justify-between px-4 py-3">
             <span class="text-sm font-medium text-primary"><%= t("#{scope}.sections.#{section}") %></span>
@@ -119,56 +145,59 @@
             <div class="grid grid-cols-2 gap-3" data-retirement-target="kids"></div>
           <% end %>
 
+          <% if section == :spending %>
+            <p class="text-xs text-subdued privacy-sensitive"><%= t("#{scope}.hints.spending", months: b.dig(:spending, :months) || 12, last_year: money.(b.dig(:spending, :last_year) || 0)) %></p>
+            <div class="space-y-2" data-retirement-target="spending"></div>
+            <p class="text-sm font-medium text-primary privacy-sensitive" data-retirement-target="spendingTotal"></p>
+            <%= render DS::Button.new(variant: "outline", size: "sm", text: t("#{scope}.hints.spending_reset"), icon: "refresh-cw", data: { action: "retirement#resetSpending" }) %>
+          <% end %>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <% fields.each do |key, unit| %>
-              <label class="block space-y-1">
-                <span class="text-sm text-secondary"><%= t("#{scope}.fields.#{key}") %></span>
-                <input type="number" inputmode="decimal" step="<%= steps[unit] %>" class="<%= input_class %>"
-                       data-retirement-target="field" data-key="<%= key %>" data-kind="number"
-                       data-action="input->retirement#changed">
-                <% if field_hints[key] %>
-                  <span class="block text-xs text-subdued privacy-sensitive"><%= field_hints[key] %></span>
-                <% end %>
-              </label>
-            <% end %>
-          </div>
+          <% if fields.any? %>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <% fields.each do |key, unit| %>
+                <label class="block space-y-1">
+                  <span class="text-sm text-secondary"><%= t("#{scope}.fields.#{key}") %></span>
+                  <input type="number" inputmode="decimal" step="<%= steps[unit] %>" class="<%= input_class %>"
+                         data-retirement-target="field" data-key="<%= key %>" data-kind="number"
+                         data-action="input->retirement#changed">
+                  <% if field_hints[key].present? %>
+                    <span class="block text-xs text-subdued privacy-sensitive"><%= field_hints[key] %></span>
+                  <% end %>
+                </label>
+              <% end %>
+            </div>
+          <% end %>
 
-          <% if section == :accounts %>
-            <% if b[:roth_conversions].any? %>
+          <% case section %>
+          <% when :accounts %>
+            <% if b[:roth_conversions].present? %>
               <p class="text-xs text-subdued privacy-sensitive"><%= t("#{scope}.hints.conversions", list: b[:roth_conversions].map { |c| "#{c[:year]} #{money.(c[:amount])}" }.join(", ")) %></p>
             <% end %>
             <%= render DS::Button.new(variant: "outline", size: "sm", text: t("#{scope}.hints.live_reset"), icon: "refresh-cw", data: { action: "retirement#useLiveBalances" }) %>
-          <% end %>
-
-          <% if section == :income %>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-sm text-secondary"><%= t("#{scope}.fields.payouts") %></span>
-              <%= render DS::Toggle.new(id: "retirement_payouts", name: "retirement[payouts]", data: { retirement_target: "field", key: "payouts", kind: "flag", action: "change->retirement#changed" }) %>
-            </div>
+          <% when :income %>
+            <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="gross"></p>
+            <%= toggle_row.(:backdoor, t("#{scope}.hints.backdoor")) %>
+            <%= toggle_row.(:payouts, b[:payouts].present? ? t("#{scope}.hints.payouts", list: b[:payouts].map { |p| "#{p[:year]} #{money.(p[:amount])}" }.join(", ")) : t("#{scope}.hints.no_payouts")) %>
+            <p class="text-xs text-subdued" data-retirement-target="derived" data-derived="payout_tax"></p>
+          <% when :health %>
+            <%= toggle_row.(:aca, t("#{scope}.hints.aca")) %>
+            <%= toggle_row.(:medicaid, t("#{scope}.hints.medicaid")) %>
+            <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="health"></p>
+          <% when :kids %>
+            <%= toggle_row.(:college) %>
+          <% when :investing %>
             <label class="block space-y-1">
-              <span class="text-sm text-secondary"><%= t("#{scope}.fields.payout_tax") %></span>
-              <input type="number" inputmode="decimal" step="1" class="<%= input_class %>" data-retirement-target="field" data-key="payout_tax" data-kind="number" data-action="input->retirement#changed">
+              <span class="text-sm text-secondary"><%= t("#{scope}.fields.history") %></span>
+              <select class="<%= input_class %>" data-retirement-target="field" data-key="history" data-kind="text" data-action="change->retirement#changed">
+                <option value="adjusted"><%= t("#{scope}.fields.history_adjusted") %></option>
+                <option value="as_it_happened"><%= t("#{scope}.fields.history_raw") %></option>
+              </select>
+              <span class="block text-xs text-subdued"><%= t("#{scope}.hints.history") %></span>
             </label>
-            <p class="text-xs text-subdued privacy-sensitive">
-              <%= b[:payouts].any? ? t("#{scope}.hints.payouts", list: b[:payouts].map { |p| "#{p[:year]} #{money.(p[:amount])}" }.join(", ")) : t("#{scope}.hints.no_payouts") %>
-            </p>
-          <% end %>
-
-          <% if section == :kids %>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-sm text-secondary"><%= t("#{scope}.fields.college") %></span>
-              <%= render DS::Toggle.new(id: "retirement_college", name: "retirement[college]", data: { retirement_target: "field", key: "college", kind: "flag", action: "change->retirement#changed" }) %>
-            </div>
-          <% end %>
-
-          <% if section == :taxes %>
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-sm text-secondary"><%= t("#{scope}.fields.ladder") %></span>
-              <%= render DS::Toggle.new(id: "retirement_ladder", name: "retirement[ladder]", data: { retirement_target: "field", key: "ladder", kind: "flag", action: "change->retirement#changed" }) %>
-            </div>
-            <p class="text-xs text-subdued"><%= t("#{scope}.hints.ladder") %></p>
+          <% when :taxes %>
+            <%= toggle_row.(:ladder, t("#{scope}.hints.ladder")) %>
             <p class="text-xs text-subdued"><%= t("#{scope}.hints.rule_of_55") %></p>
+            <p class="text-xs text-subdued"><%= t("#{scope}.hints.taxes") %></p>
           <% end %>
         </div>
       <% end %>

@@ -2,18 +2,20 @@
 class RetirementsController < ApplicationController
   # Settings the page saves. Numbers and flags only, plus the kids' arrival years.
   SCALAR_KEYS = %w[
-    age end_age retire_age filing state_tax
+    age age_year end_age retire_age filing state_tax state_deduction
     brokerage brokerage_basis roth roth_contributions traditional hsa
-    age_year take_home bonus k401 roth_ira hsa_contribution raise
-    expenses retire_spending health
+    take_home bonus raise k401 roth_ira backdoor hsa_contribution payouts payout_tax
+    health aca medicaid
     kid_cost college college_cost
-    return_working return_retired inflation volatility withdrawal_rate
+    stocks_return bonds_return cash_return inflation retire_stocks glide_years history
+    dividend_yield interest_yield withdrawal_rate
     ladder ladder_amount
     ss_amount ss_age
     purchase_amount purchase_age
-    payouts payout_tax
     view dollars
   ].freeze
+  # Per spending category: amount now (a year) and the share kept in retirement.
+  CATEGORY_KEYS = %w[spending_now spending_retire].freeze
 
   def show
     @baseline = Retirement::Baseline.new(Current.family, user: Current.user).to_h
@@ -28,9 +30,14 @@ class RetirementsController < ApplicationController
 
   private
     def plan_params
-      raw = params.require(:plan).permit(*SCALAR_KEYS, kids: [])
+      raw = params.require(:plan).permit(*SCALAR_KEYS, kids: [], **CATEGORY_KEYS.index_with { {} })
       plan = raw.to_h.slice(*SCALAR_KEYS).transform_values { |v| v.is_a?(String) ? v.first(20) : v }
       plan["kids"] = Array(raw[:kids]).first(10).map(&:to_i) if raw.key?(:kids)
+      CATEGORY_KEYS.each do |key|
+        next unless raw[key].respond_to?(:to_h)
+
+        plan[key] = raw[key].to_h.first(100).to_h { |name, value| [ name.to_s.first(100), value.to_f ] }
+      end
       plan
     end
 end
