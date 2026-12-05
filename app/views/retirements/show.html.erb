@@ -7,7 +7,7 @@
   sections = {
     you: [ [ :age, :age ], [ :end_age, :age ] ],
     accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ] ],
-    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :roth_ira, :money ], [ :hsa_contribution, :money ], [ :payout_tax, :percent ] ],
+    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :k401_match, :percent ], [ :hsa_contribution, :money ], [ :roth_ira, :money ], [ :payout_tax, :percent ] ],
     spending: [],
     health: [ [ :health, :money ] ],
     kids: [ [ :kid_cost, :money ], [ :college_cost, :money ] ],
@@ -31,6 +31,7 @@
     bonus: (t("#{scope}.hints.bonus", list: b[:bonus_years].map { |y| t("#{scope}.hints.bonus_year", year: y[:year], cash: money.(y[:cash]), deferred: money.(y[:deferred])) }.join("; ")) if b[:bonus_years].present?),
     raise: (t("#{scope}.hints.raise", percent: b[:raise]) if b[:raise]),
     k401: t("#{scope}.hints.k401"),
+    hsa_contribution: t("#{scope}.hints.hsa_contribution"),
     roth_ira: t("#{scope}.hints.roth_ira", amount: money.(b[:roth_ira] || 0), taxable: money.(b[:taxable_contributions] || 0)),
     payout_tax: t("#{scope}.hints.payout_tax"),
     health: t("#{scope}.hints.health"),
@@ -45,9 +46,9 @@
   labels = %w[retire_at headline.at_retirement headline.lasts headline.runs_out headline.success headline.median headline.reading
               tiles.never tiles.success_hint legend.total legend.target legend.median legend.band_inner legend.band_outer
               legend.brokerage legend.roth legend.traditional legend.hsa fields.kid_year
-              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health]
+              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health derived.match]
     .index_with { |k| t("#{scope}.#{k}", age: "{age}", amount: "{amount}", percent: "{percent}", number: "{number}", now: "{now}",
-                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}") }
+                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}", salary: "{salary}") }
   toggle = ->(key) { render DS::Toggle.new(id: "retirement_#{key}", name: "retirement[#{key}]", data: { retirement_target: "field", key: key, kind: "flag", action: "change->retirement#changed" }) }
   toggle_row = ->(key, hint = nil) do
     tag.div(class: "space-y-1") do
@@ -175,6 +176,7 @@
             <% end %>
             <%= render DS::Button.new(variant: "outline", size: "sm", text: t("#{scope}.hints.live_reset"), icon: "refresh-cw", data: { action: "retirement#useLiveBalances" }) %>
           <% when :income %>
+            <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="match"></p>
             <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="gross"></p>
             <%= toggle_row.(:backdoor, t("#{scope}.hints.backdoor")) %>
             <%= toggle_row.(:payouts, b[:payouts].present? ? t("#{scope}.hints.payouts", list: b[:payouts].map { |p| "#{p[:year]} #{money.(p[:amount])}" }.join(", ")) : t("#{scope}.hints.no_payouts")) %>

@@ -42,10 +42,11 @@ en:
         take_home: Regular take-home pay a year (after taxes and 401(k))
         bonus: Bonus a year, after tax
         raise: Raises above inflation (%/yr)
-        k401: 401(k) + employer match a year
+        k401: 401(k), what you put in a year
+        k401_match: Employer match (% of base pay)
         roth_ira: IRA a year (from take-home)
         backdoor: Backdoor Roth (through a traditional IRA)
-        hsa_contribution: HSA a year (from pay)
+        hsa_contribution: HSA a year (from pay, while working)
         payouts: Count deferred pay still to come
         payout_tax: Tax on deferred pay (%, blank = your marginal rate)
         health: Full price a year (benchmark plan)
@@ -84,6 +85,7 @@ en:
       derived:
         gross: "Worked back from your take-home pay: about %{amount} gross, a %{bracket} federal bracket. Dividends are taxed at %{qualified}, interest at %{ordinary} (with state and the 3.8% investment tax)."
         payout_tax: "Deferred pay is taxed at %{percent}."
+        match: "Employer match: about %{amount} a year, on base pay of about %{salary} (worked back from your regular paychecks)."
         health: "First year retired before 65: %{amount} (from that year's income)."
       hints:
         live: "Live: %{amount}"
@@ -93,7 +95,8 @@ en:
         bonus: "Counted the year it's earned, deferred part included: %{list}. The default is their average after tax."
         bonus_year: "%{year} %{cash} cash + %{deferred} deferred"
         raise: "Your paychecks two years apart, at the same point in the year, grew %{percent}% a year more than inflation."
-        k401: Your 401(k) provider reports balances, not contributions. The 2026 limit is $24,500 plus any employer match; catch-ups from 50 are added on their own.
+        k401: The 2026 maximum is $24,500 (it rises with inflation; catch-ups from 50 are added on their own). Your provider reports balances, not contributions, but your paychecks rise late each year, which is when you hit the maximum.
+        hsa_contribution: The 2026 maximum for self-only coverage is $4,400 ($8,750 family), plus $1,000 from 55, added on its own. Nothing went into your HSA from your accounts over the last year, so take-home pay is lowered by the after-tax cost.
         roth_ira: "Moved into IRAs over the last 12 months: %{amount} (and %{taxable} into brokerage accounts)."
         backdoor: Each year's money then waits five years before it can come out early, like a conversion.
         payouts: "Deferred pay already earned, still to come (before tax): %{list}. Counted only while you're working."

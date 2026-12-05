@@ -11,8 +11,9 @@
 //
 // While working: take-home pay and the after-tax bonus (both rising by `raise` above inflation), plus deferred pay
 // already earned as it comes due (after tax at the marginal rate), pay spending, kids and the IRA contribution; what's
-// left goes to the brokerage account (or is drawn from it). The 401(k) (with catch-ups from 50) and HSA contributions
-// come out of pay before take-home. Taxable dividends and interest are reinvested and taxed each year at the marginal
+// left goes to the brokerage account (or is drawn from it). The 401(k) (the employee amount with catch-ups from 50, plus
+// the employer's match as a share of base pay) and the HSA (with its catch-up from 55) come out of pay before take-home;
+// an HSA contribution above what pay already funds lowers take-home by its after-tax cost. Taxable dividends and interest are reinvested and taxed each year at the marginal
 // rates of a gross pay worked back from take-home pay.
 //
 // In retirement, spending (each category at its retirement share), kids, health insurance before 65 (ACA: priced by
@@ -62,13 +63,14 @@ const ACA_SHARE = [ [ 1.0, 0.021 ], [ 1.33, 0.021 ], [ 1.33, 0.0314 ], [ 1.5, 0.
 const RMD_DIVISORS = [ 24.6, 23.7, 22.9, 22.0, 21.1, 20.2, 19.4, 18.5, 17.7, 16.8, 16.0, 15.2, 14.4, 13.7, 12.9, 12.2, 11.5, 10.8, 10.1, 9.5, 8.9, 8.4, 7.8, 7.3, 6.8, 6.4 ];
 const RMD_AGE = 75;
 const CATCH_UP = { from50: 8000, from60to63: 11250 };
+const HSA_CATCH_UP = 1000; // from 55
 const BUCKETS = [ "brokerage", "roth", "traditional", "hsa" ];
 const ASSETS = [ "stocks", "bonds", "cash" ];
 
 export const DEFAULTS = {
   age: 30, end_age: 95, retire_age: 45, filing: "single", state_tax: 3.99, state_deduction: null,
   brokerage: 0, brokerage_basis: 0, roth: 0, roth_contributions: 0, traditional: 0, hsa: 0,
-  take_home: 0, bonus: 0, k401: 24500, roth_ira: 7500, backdoor: false, hsa_contribution: 0, raise: 1,
+  take_home: 0, bonus: 0, k401: 24500, k401_match: 4, roth_ira: 7500, backdoor: false, hsa_contribution: 4400, hsa_current: 0, raise: 1,
   spending_now: {}, spending_retire: {},
   health: 8000, aca: true, medicaid: true,
   kids: [], kid_cost: 18000, college: false, college_cost: 25000,
@@ -437,7 +439,9 @@ export function project(p, options = {}) {
   const targets = [];
   const spendNow = spendingNow(p);
   const spendRetired = spendingRetired(p);
-  const working = workingTaxes(p, p.take_home + p.bonus, p.k401, p.hsa_contribution);
+  const working = workingTaxes(p, p.take_home + p.bonus, p.k401, p.hsa_current);
+  const salary = workingTaxes(p, p.take_home, p.k401, p.hsa_current).gross;
+  const hsaCost = (amount) => Math.max(0, amount - p.hsa_current) * (1 - working.pay);
   const payoutTax = p.payout_tax ?? working.pay * 100;
   let depletedAge = null;
   let taxes = 0;
@@ -445,6 +449,7 @@ export function project(p, options = {}) {
   let withdrawn = 0;
   let savingThisYear = 0;
   let firstHealth = null;
+  let firstMatch = 0;
   let takeHome = p.take_home;
   let bonus = p.bonus || 0;
 
@@ -467,17 +472,19 @@ export function project(p, options = {}) {
     const interest = s.brokerage * p.interest_yield / 100;
 
     if (!retired) {
-      const k401 = k401For(p, age);
+      const match = (p.k401_match / 100) * salary * Math.pow(1 + p.raise / 100, i);
+      const k401 = k401For(p, age) + match;
+      const hsa = p.hsa_contribution + (age >= 55 && p.hsa_contribution > 0 ? HSA_CATCH_UP : 0);
       s.traditional += k401;
-      s.hsa += p.hsa_contribution;
+      s.hsa += hsa;
       s.roth += p.roth_ira;
       if (p.backdoor) s.conversions.push({ year, amount: p.roth_ira });
       else s.rothContributions += p.roth_ira;
       const payout = p.payouts ? (p.payout_schedule || []).filter((x) => x.year === year).reduce((sum, x) => sum + x.amount, 0) * (1 - payoutTax / 100) : 0;
       // Dividends and interest stay invested; their tax comes out of pay.
       const investmentTax = dividends * working.qualified + interest * working.ordinary;
-      const surplus = takeHome + bonus + payout - p.roth_ira - spendNow - kids.cost - purchase - investmentTax;
-      if (i === 0) savingThisYear = k401 + p.hsa_contribution + p.roth_ira + Math.max(0, surplus);
+      const surplus = takeHome + bonus + payout - hsaCost(hsa) - p.roth_ira - spendNow - kids.cost - purchase - investmentTax;
+      if (i === 0) { savingThisYear = k401 + hsa + p.roth_ira + Math.max(0, surplus); firstMatch = match; }
       s.basis += dividends + interest;
       if (surplus >= 0) {
         s.brokerage += surplus;
@@ -540,6 +547,8 @@ export function project(p, options = {}) {
     spendNow,
     working,
     payoutTax,
+    salary,
+    match: firstMatch,
   };
 }
 

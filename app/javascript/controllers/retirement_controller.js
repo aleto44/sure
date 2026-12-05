@@ -12,7 +12,7 @@ import {
 // the settings to the family (debounced). Everything defaults to the family's own data (the baseline); anything the
 // user typed wins, and clearing a field goes back to the default.
 const LIVE_KEYS = [ "brokerage", "brokerage_basis", "roth", "roth_contributions", "traditional", "hsa" ];
-const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "raise", "roth_ira", "backdoor", "dividend_yield", "interest_yield" ];
+const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "raise", "roth_ira", "backdoor", "hsa_current", "dividend_yield", "interest_yield" ];
 const SAVE_DELAY = 600;
 const RECALC_DELAY = 150;
 const SEARCH_PATHS = 250;
@@ -83,7 +83,7 @@ export default class extends Controller {
     if (!years.length) return 0;
     let bonus = years.reduce((s, y) => s + y.cash + y.deferred * 0.6, 0) / years.length;
     for (let i = 0; i < 2; i++) {
-      const tax = p.payout_tax ?? workingTaxes(p, p.take_home + bonus, p.k401, p.hsa_contribution).pay * 100;
+      const tax = p.payout_tax ?? workingTaxes(p, p.take_home + bonus, p.k401, p.hsa_current).pay * 100;
       bonus = years.reduce((s, y) => s + y.cash + y.deferred * (1 - tax / 100), 0) / years.length;
     }
     return Math.round(bonus);
@@ -409,6 +409,7 @@ export default class extends Controller {
     const values = {
       gross: this.label("derived.gross", { amount: this.money(w.gross), bracket: this.percent(w.federal), ordinary: this.percent(w.ordinary, 1), qualified: this.percent(w.qualified, 1) }),
       payout_tax: this.label("derived.payout_tax", { percent: this.percent(run.payoutTax / 100, 1) }),
+      match: this.label("derived.match", { amount: this.money(run.match), salary: this.money(run.salary) }),
       health: this.label("derived.health", { amount: this.money(run.firstHealth) }),
     };
     for (const el of this.derivedTargets) el.textContent = values[el.dataset.derived] || "";

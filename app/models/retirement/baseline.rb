@@ -52,6 +52,7 @@ class Retirement::Baseline
       paychecks: pay[:paychecks],
       latest_paycheck: pay[:latest]&.round,
       roth_ira: ira_contributions[:total].round,
+      hsa_current: inflows_from_everyday(bucket_accounts(:hsa).map(&:id)).round,
       backdoor: ira_contributions[:backdoor],
       taxable_contributions: taxable_contributions.round,
       spending: spending,
