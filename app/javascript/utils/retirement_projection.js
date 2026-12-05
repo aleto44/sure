@@ -28,6 +28,9 @@
 // The conversion ladder moves `ladder_amount` a year from traditional to Roth while retired before 60. From 75,
 // required minimum distributions come out of traditional money; what isn't spent is reinvested in brokerage.
 //
+// Social Security is estimated from the pay history unless typed (socialSecurityBenefit), optionally cut to what
+// the trust fund can pay from 2033.
+//
 // Taxes: 2026 federal brackets and deductions, capital-gains rates stacked on ordinary income, the 3.8% tax on
 // investment income, tax on up to 85% of Social Security, and a flat state rate above the state's standard
 // deduction (Social Security exempt, as in most states).
@@ -64,13 +67,23 @@ const RMD_DIVISORS = [ 24.6, 23.7, 22.9, 22.0, 21.1, 20.2, 19.4, 18.5, 17.7, 16.
 const RMD_AGE = 75;
 const CATCH_UP = { from50: 8000, from60to63: 11250 };
 const HSA_CATCH_UP = 1000; // from 55
+// Social Security (2026): the yearly earnings cap by year, the benefit formula's bend points (monthly), the trust fund
+// shortfall (Trustees 2025: retirement benefits payable at 77% from 2033), and the 401(k) limit by year (to work back
+// gross pay, which includes 401(k) money).
+const SS_WAGE_BASES = { 2010: 106800, 2011: 106800, 2012: 110100, 2013: 113700, 2014: 117000, 2015: 118500, 2016: 118500, 2017: 127200,
+  2018: 128400, 2019: 132900, 2020: 137700, 2021: 142800, 2022: 147000, 2023: 160200, 2024: 168600, 2025: 176100, 2026: 184500 };
+const SS_BEND_POINTS = [ 1286, 7749 ];
+const SS_FULL_AGE = 67;
+const SS_SHORTFALL = { year: 2033, paid: 0.77 };
+const K401_LIMITS = { 2015: 18000, 2016: 18000, 2017: 18000, 2018: 18500, 2019: 19000, 2020: 19500, 2021: 19500, 2022: 20500,
+  2023: 22500, 2024: 23000, 2025: 23500, 2026: 24500 };
 const BUCKETS = [ "brokerage", "roth", "traditional", "hsa" ];
 const ASSETS = [ "stocks", "bonds", "cash" ];
 
 export const DEFAULTS = {
   age: 30, end_age: 95, retire_age: 45, filing: "single", state_tax: 3.99, state_deduction: null,
   brokerage: 0, brokerage_basis: 0, roth: 0, roth_contributions: 0, traditional: 0, hsa: 0,
-  take_home: 0, bonus: 0, k401: 24500, k401_match: 4, roth_ira: 7500, backdoor: false, hsa_contribution: 4400, hsa_current: 0, raise: 1,
+  take_home: 0, bonus: 0, k401: 24500, k401_match: 4, roth_ira: 7500, backdoor: false, hsa_contribution: 4400, hsa_employer: 0, hsa_current: 0, hsa_cash: null, raise: 1,
   spending_now: {}, spending_retire: {},
   health: 8000, aca: true, medicaid: true,
   kids: [], kid_cost: 18000, college: false, college_cost: 25000,
@@ -78,7 +91,7 @@ export const DEFAULTS = {
   retire_stocks: 70, glide_years: 5, history: "adjusted", withdrawal_rate: 4,
   dividend_yield: 1.3, interest_yield: 0.2,
   ladder: true, ladder_amount: 60000,
-  ss_amount: 24000, ss_age: 67,
+  ss_amount: null, ss_age: 67, ss_shortfall: true,
   purchase_amount: 0, purchase_age: 40,
   payouts: true, payout_tax: null,
 };
@@ -193,6 +206,48 @@ export function healthCost(p, magi, householdSize) {
   return Math.min(p.health, share * magi);
 }
 
+// Social Security -------------------------------------------------------------------------------------------------
+
+// Each year's earnings that count: the past from the pay history (gross worked back from take-home, 401(k) included
+// since it's still taxed for Social Security), then the projection's own pay while working, nothing after. Past years
+// are scaled to today's wage level by the earnings cap, which follows average wages.
+export function socialSecurityRecord(p, retireAge, salaryGross, bonusGross) {
+  const base = SS_WAGE_BASES[2026];
+  // The past doesn't change between runs: work it out once per set of inputs.
+  p._ssPast ??= (p.pay_years || []).map(({ year, net }) => {
+    const cap = SS_WAGE_BASES[year] || base;
+    // A year of real pay assumes the 401(k) was maxed (the plan's assumption); a token year (a student job) doesn't.
+    const k401 = net > 5000 ? (K401_LIMITS[year] ?? p.k401) : 0;
+    const gross = net > 0 ? workingTaxes(p, net, k401, 0).gross : 0;
+    return { year, earnings: Math.min(gross, cap) * (base / cap), gross };
+  });
+  const record = [ ...p._ssPast ];
+  const baseYear = p.year || new Date().getFullYear();
+  for (let age = p.age, i = 0; age < retireAge; age++, i++) {
+    const gross = (salaryGross + bonusGross) * Math.pow(1 + p.raise / 100, i);
+    record.push({ year: baseYear + i, earnings: Math.min(gross, base), gross, future: true });
+  }
+  return record;
+}
+
+// Yearly benefit, in today's dollars, from a record of earnings: the best 35 years averaged per month, the 2026
+// formula, then reduced (from 62) or raised (to 70) for the claiming age.
+export function socialSecurityBenefit(record, claimAge) {
+  const best = record.map((r) => r.earnings).sort((a, b) => b - a).slice(0, 35);
+  const aime = best.reduce((s, v) => s + v, 0) / 420;
+  const [ b1, b2 ] = SS_BEND_POINTS;
+  const pia = 0.9 * Math.min(aime, b1) + 0.32 * Math.max(0, Math.min(aime, b2) - b1) + 0.15 * Math.max(0, aime - b2);
+  const months = (claimAge - SS_FULL_AGE) * 12;
+  let factor = 1;
+  if (months < 0) {
+    const early = -months;
+    factor = 1 - Math.min(early, 36) * (5 / 900) - Math.max(0, early - 36) * (5 / 1200);
+  } else if (months > 0) {
+    factor = 1 + Math.min(months, 36) * (2 / 300);
+  }
+  return pia * 12 * factor;
+}
+
 // Inputs -----------------------------------------------------------------------------------------------------------
 
 function kidsAt(p, year) {
@@ -227,7 +282,13 @@ function k401For(p, age) {
 }
 
 // Each bucket's mix in a given year.
-function mixFor(p, bucket, age, retireAge) {
+function mixFor(p, bucket, age, retireAge, balance = 0) {
+  if (bucket === "hsa" && p.hsa_cash !== null && p.hsa_cash !== undefined) {
+    // Invested except a cash minimum: stocks while working, the retirement mix after.
+    const cash = balance > 0 ? Math.min(1, p.hsa_cash / balance) : 1;
+    const invested = age >= retireAge ? mixFor({ ...p, hsa_cash: null, allocation: { hsa: { stocks: 1, bonds: 0, cash: 0 } } }, "hsa", age, retireAge) : { stocks: 1, bonds: 0, cash: 0 };
+    return { stocks: invested.stocks * (1 - cash), bonds: invested.bonds * (1 - cash), cash: cash + invested.cash * (1 - cash) };
+  }
   const now = p.allocation?.[bucket] || { stocks: 1, bonds: 0, cash: 0 };
   const target = { stocks: p.retire_stocks / 100, bonds: 1 - p.retire_stocks / 100, cash: 0 };
   if (age >= retireAge) return target;
@@ -416,7 +477,7 @@ function grow(s, p, age, retireAge, market, priceOnly) {
     return (1 + nominal) / (1 + market.inflation) - 1;
   };
   for (const bucket of BUCKETS) {
-    let rate = real(mixFor(p, bucket, age, retireAge));
+    let rate = real(mixFor(p, bucket, age, retireAge, s[bucket]));
     if (bucket === "brokerage" && priceOnly) rate -= (p.dividend_yield + p.interest_yield) / 100;
     if (bucket === "roth") s.roth *= 1 + rate;
     else s[bucket] *= 1 + rate;
@@ -441,7 +502,12 @@ export function project(p, options = {}) {
   const spendRetired = spendingRetired(p);
   const working = workingTaxes(p, p.take_home + p.bonus, p.k401, p.hsa_current);
   const salary = workingTaxes(p, p.take_home, p.k401, p.hsa_current).gross;
-  const hsaCost = (amount) => Math.max(0, amount - p.hsa_current) * (1 - working.pay);
+  // Only what you put in yourself comes out of pay; the employer's part doesn't.
+  const bonusGross = Math.max(0, working.gross - salary);
+  const ssRecord = socialSecurityRecord(p, retireAge, salary, bonusGross);
+  const ssEstimate = socialSecurityBenefit(ssRecord, p.ss_age);
+  const ssYearly = p.ss_amount ?? ssEstimate;
+  const hsaCost = (amount) => Math.max(0, amount - p.hsa_employer - p.hsa_current) * (1 - working.pay);
   const payoutTax = p.payout_tax ?? working.pay * 100;
   let depletedAge = null;
   let taxes = 0;
@@ -497,7 +563,7 @@ export function project(p, options = {}) {
       bonus *= 1 + p.raise / 100;
       grow(s, p, age, retireAge, yearMarket, false);
     } else {
-      const ss = age >= p.ss_age ? p.ss_amount : 0;
+      const ss = age >= p.ss_age ? ssYearly * (p.ss_shortfall && year >= SS_SHORTFALL.year ? SS_SHORTFALL.paid : 1) : 0;
       let ordinary = interest;
       let conversion = 0;
       if (p.ladder && age < 60 && s.traditional > 0) {
@@ -549,6 +615,9 @@ export function project(p, options = {}) {
     payoutTax,
     salary,
     match: firstMatch,
+    ssEstimate,
+    ssYearly,
+    ssRecord,
   };
 }
 

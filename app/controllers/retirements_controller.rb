@@ -4,13 +4,13 @@ class RetirementsController < ApplicationController
   SCALAR_KEYS = %w[
     age age_year end_age retire_age filing state_tax state_deduction
     brokerage brokerage_basis roth roth_contributions traditional hsa
-    take_home bonus raise k401 k401_match roth_ira backdoor hsa_contribution payouts payout_tax
+    take_home bonus raise k401 k401_match roth_ira backdoor hsa_contribution hsa_employer hsa_cash payouts payout_tax
     health aca medicaid
     kid_cost college college_cost
     stocks_return bonds_return cash_return inflation retire_stocks glide_years history
     dividend_yield interest_yield withdrawal_rate
     ladder ladder_amount
-    ss_amount ss_age
+    ss_amount ss_age ss_shortfall
     purchase_amount purchase_age
     view dollars
   ].freeze

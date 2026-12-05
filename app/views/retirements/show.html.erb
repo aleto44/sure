@@ -6,8 +6,8 @@
   # [key, unit] per section, in order. Sections with their own extra controls add them below the fields.
   sections = {
     you: [ [ :age, :age ], [ :end_age, :age ] ],
-    accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ] ],
-    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :k401_match, :percent ], [ :hsa_contribution, :money ], [ :roth_ira, :money ], [ :payout_tax, :percent ] ],
+    accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ], [ :hsa_cash, :money ] ],
+    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :k401_match, :percent ], [ :hsa_contribution, :money ], [ :hsa_employer, :money ], [ :roth_ira, :money ], [ :payout_tax, :percent ] ],
     spending: [],
     health: [ [ :health, :money ] ],
     kids: [ [ :kid_cost, :money ], [ :college_cost, :money ] ],
@@ -39,16 +39,19 @@
     glide_years: t("#{scope}.hints.glide_years"),
     dividend_yield: t("#{scope}.hints.yields"),
     stocks_return: t("#{scope}.hints.returns"),
-    state_deduction: t("#{scope}.hints.state_deduction")
+    state_deduction: t("#{scope}.hints.state_deduction"),
+    hsa_cash: t("#{scope}.hints.hsa_cash"),
+    hsa_employer: t("#{scope}.hints.hsa_employer"),
+    ss_amount: t("#{scope}.hints.ss_amount")
   }
   steps = { money: 500, percent: 0.1, age: 1 }
   input_class = "w-full rounded-lg border border-secondary bg-container px-3 py-2 text-sm text-primary focus-ring privacy-sensitive"
   labels = %w[retire_at headline.at_retirement headline.lasts headline.runs_out headline.success headline.median headline.reading
               tiles.never tiles.success_hint legend.total legend.target legend.median legend.band_inner legend.band_outer
               legend.brokerage legend.roth legend.traditional legend.hsa fields.kid_year
-              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health derived.match]
+              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health derived.match derived.ss]
     .index_with { |k| t("#{scope}.#{k}", age: "{age}", amount: "{amount}", percent: "{percent}", number: "{number}", now: "{now}",
-                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}", salary: "{salary}") }
+                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}", salary: "{salary}", retire: "{retire}", years: "{years}", cut: "{cut}") }
   toggle = ->(key) { render DS::Toggle.new(id: "retirement_#{key}", name: "retirement[#{key}]", data: { retirement_target: "field", key: key, kind: "flag", action: "change->retirement#changed" }) }
   toggle_row = ->(key, hint = nil) do
     tag.div(class: "space-y-1") do
@@ -196,6 +199,9 @@
               </select>
               <span class="block text-xs text-subdued"><%= t("#{scope}.hints.history") %></span>
             </label>
+          <% when :social_security %>
+            <%= toggle_row.(:ss_shortfall, t("#{scope}.hints.ss_shortfall")) %>
+            <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="ss"></p>
           <% when :taxes %>
             <%= toggle_row.(:ladder, t("#{scope}.hints.ladder")) %>
             <p class="text-xs text-subdued"><%= t("#{scope}.hints.rule_of_55") %></p>

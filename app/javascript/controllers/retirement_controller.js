@@ -70,6 +70,7 @@ export default class extends Controller {
     p.allocation = b.allocation;
     p.roth_conversions = b.roth_conversions || [];
     p.payout_schedule = b.payouts || [];
+    p.pay_years = b.pay_years || [];
     p.kids = (this.settings.kids || []).map(Number);
     if (this.settings.age !== undefined && this.settings.age_year) p.age = this.settings.age + (b.year - this.settings.age_year);
     if (this.settings.bonus === undefined) p.bonus = this.defaultBonus(p);
@@ -410,9 +411,16 @@ export default class extends Controller {
       gross: this.label("derived.gross", { amount: this.money(w.gross), bracket: this.percent(w.federal), ordinary: this.percent(w.ordinary, 1), qualified: this.percent(w.qualified, 1) }),
       payout_tax: this.label("derived.payout_tax", { percent: this.percent(run.payoutTax / 100, 1) }),
       match: this.label("derived.match", { amount: this.money(run.match), salary: this.money(run.salary) }),
+      ss: this.label("derived.ss", {
+        amount: this.money(run.ssEstimate), age: this.p.ss_age, retire: this.p.retire_age,
+        years: run.ssRecord.filter((r) => r.earnings > 0).length,
+        cut: this.money(run.ssYearly * 0.77),
+      }),
       health: this.label("derived.health", { amount: this.money(run.firstHealth) }),
     };
     for (const el of this.derivedTargets) el.textContent = values[el.dataset.derived] || "";
+    const ss = this.fieldTargets.find((f) => f.dataset.key === "ss_amount");
+    if (ss) ss.placeholder = Math.round(run.ssEstimate);
     const payoutTax = this.fieldTargets.find((f) => f.dataset.key === "payout_tax");
     if (payoutTax) payoutTax.placeholder = run.payoutTax.toFixed(1);
     const bonus = this.fieldTargets.find((f) => f.dataset.key === "bonus");

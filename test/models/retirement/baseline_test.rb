@@ -62,6 +62,8 @@ class Retirement::BaselineTest < ActiveSupport::TestCase
     assert_in_delta 24 * 4160, baseline[:take_home], 1
     assert_equal [ 2026, 2025, 2024 ], baseline[:bonus_years].map { |y| y[:year] }
     assert_equal [ 30000 ] * 3, baseline[:bonus_years].map { |y| y[:cash] }
+    assert_equal 24 * 4000 + 30000, baseline[:pay_years].find { |y| y[:year] == 2024 }[:net]
+    assert_not baseline[:pay_years].any? { |y| y[:year] == 2026 }, "the year in progress isn't history yet"
     # 4000 -> 4160 over two years is 2% a year, less the assumed 3% inflation
     assert_in_delta(-1.0, baseline[:raise], 0.05)
   end

@@ -49,6 +49,7 @@ class Retirement::Baseline
       take_home: (pay[:regular] || take_home).round,
       bonus_years: pay[:bonus_years],
       raise: pay[:raise],
+      pay_years: pay_years,
       paychecks: pay[:paychecks],
       latest_paycheck: pay[:latest]&.round,
       roth_ira: ira_contributions[:total].round,
@@ -295,8 +296,19 @@ class Retirement::Baseline
       deferred_grants.select { |g| window.cover?(g.granted_on) }.sum { |g| g.total * g.value_per(deferred_summary.price_on(g.granted_on)) }
     end
 
-    def pay_entries
-      income = Entry.where(account_id: everyday_ids, entryable_type: "Transaction", excluded: false, date: (on - 4.years)..on)
+    # Pay (after tax and payroll deductions) per finished calendar year, for the Social Security estimate.
+    def pay_years
+      pay_entries(years: 40).reject { |d, _| d.year >= on.year }.group_by { |d, _| d.year }
+        .map { |year, rows| { year: year, net: rows.sum(&:last).round } }
+    end
+
+    def pay_entries(years: 4)
+      @pay_entries ||= {}
+      @pay_entries[years] ||= pay_entries_since(on - years.years)
+    end
+
+    def pay_entries_since(from)
+      income = Entry.where(account_id: everyday_ids, entryable_type: "Transaction", excluded: false, date: from..on)
         .joins("JOIN transactions ON transactions.id = entries.entryable_id")
         .where(transactions: { kind: "standard" })
         .where("entries.amount < 0")
