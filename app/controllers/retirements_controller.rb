@@ -2,7 +2,7 @@
 class RetirementsController < ApplicationController
   # Settings the page saves. Numbers and flags only, plus the kids' arrival years.
   SCALAR_KEYS = %w[
-    age age_year end_age retire_age filing state_tax state_deduction
+    age age_year end_age retire_age state_tax state_deduction
     brokerage brokerage_basis roth roth_contributions traditional hsa
     take_home bonus raise k401 k401_match roth_ira backdoor hsa_contribution hsa_employer hsa_cash payouts payout_tax
     health aca medicaid
@@ -12,6 +12,9 @@ class RetirementsController < ApplicationController
     ladder ladder_amount
     ss_amount ss_age ss_shortfall
     purchase_amount purchase_age
+    house house_year house_price house_down house_rate house_term house_rent house_tax house_insurance house_upkeep house_closing
+    spouse marriage_year spouse_age spouse_income spouse_raise spouse_k401 spouse_match spouse_spending spouse_savings
+    spouse_retire_year spouse_health
     view dollars
   ].freeze
   # Per spending category: amount now (a year) and the share kept in retirement.

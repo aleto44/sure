@@ -31,6 +31,19 @@
 // Social Security is estimated from the pay history unless typed (socialSecurityBenefit), optionally cut to what
 // the trust fund can pay from 2033.
 //
+// A home (optional): bought at the start of `house_year` with a down payment and closing costs from savings; from
+// then on the rent it replaces is gone and the mortgage (fixed in dollars, so it shrinks with inflation, plus PMI while
+// under 20% equity), property tax, insurance and upkeep are paid instead, and after the last payment only the last
+// three. Mortgage interest and property tax are deducted when itemizing beats the standard deduction. The home itself
+// isn't counted as money to retire on.
+//
+// A spouse (optional): from `marriage_year` the household files jointly. Their pay (rising by `spouse_raise`), their
+// 401(k) with its match (pooled with yours, under your age's withdrawal rules), their own spending and any savings they
+// bring join the household; they work until `spouse_retire_year` (blank: when you retire), with health insurance from
+// their job meanwhile if `spouse_health`. Their Social Security is the larger of their own (estimated from their pay)
+// and half of yours. The tax difference from filing jointly (and from itemizing) is settled each year against the
+// tax your paychecks already withhold as single.
+//
 // Taxes: 2026 federal brackets and deductions, capital-gains rates stacked on ordinary income, the 3.8% tax on
 // investment income, tax on up to 85% of Social Security, and a flat state rate above the state's standard
 // deduction (Social Security exempt, as in most states).
@@ -58,6 +71,12 @@ const TAX = {
   },
 };
 const SS_WAGE_BASE = 184500;
+// State and local taxes deductible when itemizing (2025-2029 law, then back to $10,000), and mortgage debt whose
+// interest is deductible.
+const SALT_CAPS = { 2025: 40000, 2026: 40400, 2027: 40804, 2028: 41212, 2029: 41624 };
+const SALT_CAP_AFTER = 10000;
+const MORTGAGE_DEBT_CAP = 750000;
+const PMI_RATE = 0.006;
 // 2025 poverty guidelines (used for 2026 coverage), 48 states.
 const POVERTY_LINE = [ 15650, 5500 ];
 // ACA: share of income expected toward the benchmark plan, by income as a multiple of the poverty line (2026).
@@ -82,6 +101,10 @@ const ASSETS = [ "stocks", "bonds", "cash" ];
 
 export const DEFAULTS = {
   age: 30, end_age: 95, retire_age: 45, filing: "single", state_tax: 3.99, state_deduction: null,
+  house: false, house_year: null, house_price: 400000, house_down: null, house_rate: 6.25, house_term: 30, house_rent: 0,
+  house_tax: 0.85, house_insurance: 2000, house_upkeep: 1, house_closing: 3,
+  spouse: false, marriage_year: null, spouse_age: null, spouse_income: 60000, spouse_raise: 1, spouse_k401: 6, spouse_match: 3,
+  spouse_spending: 15000, spouse_savings: 0, spouse_retire_year: null, spouse_health: true,
   brokerage: 0, brokerage_basis: 0, roth: 0, roth_contributions: 0, traditional: 0, hsa: 0,
   take_home: 0, bonus: 0, k401: 24500, k401_match: 4, roth_ira: 7500, backdoor: false, hsa_contribution: 4400, hsa_employer: 0, hsa_current: 0, hsa_cash: null, raise: 1,
   spending_now: {}, spending_retire: {},
@@ -142,17 +165,20 @@ function taxableSocialSecurity(ss, otherIncome, t) {
 
 // Income tax for a year: `ordinary` (wages, interest, traditional withdrawals, conversions), `gains` (long-term gains
 // and qualified dividends), `investment` (the part of both that is investment income), `ss` (Social Security).
-export function incomeTax(p, { ordinary = 0, gains = 0, investment = 0, ss = 0 } = {}) {
+// `mortgageInterest` and `property` (tax) count when itemizing beats the standard deduction, with state income tax.
+export function incomeTax(p, { ordinary = 0, gains = 0, investment = 0, ss = 0, mortgageInterest = 0, property = 0, year = 0 } = {}) {
   const t = rules(p);
+  const state = (p.state_tax / 100) * Math.max(0, ordinary + gains - stateDeduction(p));
+  const salt = SALT_CAPS[year] ?? (year < 2025 ? SALT_CAPS[2025] : SALT_CAP_AFTER);
+  const deduction = Math.max(t.deduction, mortgageInterest + Math.min(salt, property + state));
   const ssTaxable = taxableSocialSecurity(ss, ordinary + gains, t);
   const ordinaryAll = ordinary + ssTaxable;
-  const taxableOrdinary = Math.max(0, ordinaryAll - t.deduction);
-  const unusedDeduction = Math.max(0, t.deduction - ordinaryAll);
+  const taxableOrdinary = Math.max(0, ordinaryAll - deduction);
+  const unusedDeduction = Math.max(0, deduction - ordinaryAll);
   const taxableGains = Math.max(0, gains - unusedDeduction);
   const federal = progressive(taxableOrdinary, t.ordinary) + progressive(taxableGains, t.gains, taxableOrdinary);
   const magi = ordinaryAll + gains;
   const niit = 0.038 * Math.max(0, Math.min(investment, magi - t.niit));
-  const state = (p.state_tax / 100) * Math.max(0, ordinary + gains - stateDeduction(p));
   return { total: federal + niit + state, magi: magi + (ss - ssTaxable) };
 }
 
@@ -181,6 +207,7 @@ export function workingTaxes(p, netPay, k401, hsa) {
   const federal = bracketRate(taxable, t.ordinary);
   return {
     gross,
+    taxableWages: gross - k401 - hsa,
     federal,
     ordinary: federal + state + niit,
     qualified: bracketRate(taxable, t.gains) + state + niit,
@@ -238,15 +265,94 @@ export function socialSecurityBenefit(record, claimAge) {
   const aime = best.reduce((s, v) => s + v, 0) / 420;
   const [ b1, b2 ] = SS_BEND_POINTS;
   const pia = 0.9 * Math.min(aime, b1) + 0.32 * Math.max(0, Math.min(aime, b2) - b1) + 0.15 * Math.max(0, aime - b2);
+  return pia * 12 * claimFactor(claimAge);
+}
+
+// Reduced from 62, raised to 70, around full retirement age.
+function claimFactor(claimAge) {
   const months = (claimAge - SS_FULL_AGE) * 12;
-  let factor = 1;
-  if (months < 0) {
-    const early = -months;
-    factor = 1 - Math.min(early, 36) * (5 / 900) - Math.max(0, early - 36) * (5 / 1200);
-  } else if (months > 0) {
-    factor = 1 + Math.min(months, 36) * (2 / 300);
+  if (months < 0) return 1 - Math.min(-months, 36) * (5 / 900) - Math.max(0, -months - 36) * (5 / 1200);
+  return 1 + Math.min(months, 36) * (2 / 300);
+}
+
+// A spouse's yearly benefit: their own, from their pay (today's level, from 22 until they stop working; the pay of
+// earlier years is assumed to have been the same in today's dollars), or half of yours at full retirement age if
+// that's more.
+export function spouseSocialSecurity(p, stopAge, yourFullBenefit) {
+  const base = SS_WAGE_BASES[2026];
+  const record = [];
+  for (let age = 22; age < stopAge; age++) {
+    const ahead = age - spouseAgeNow(p);
+    const pay = p.spouse_income * (ahead > 0 ? Math.pow(1 + p.spouse_raise / 100, ahead) : 1);
+    record.push({ earnings: Math.min(pay, base) });
   }
-  return pia * 12 * factor;
+  const own = socialSecurityBenefit(record, p.ss_age);
+  const spousal = 0.5 * yourFullBenefit * Math.min(1, claimFactor(p.ss_age));
+  return Math.max(own, spousal);
+}
+
+function spouseAgeNow(p) {
+  return p.spouse_age ?? p.age;
+}
+
+// A home ----------------------------------------------------------------------------------------------------------
+
+// The mortgage year by year, in today's dollars: the loan is fixed in dollars of the purchase year, so each year's
+// payment and balance are deflated by the assumed inflation. Monthly payments, a whole year per entry.
+export function homePlan(p, baseYear) {
+  if (!p.house) return null;
+  const year = p.house_year ?? baseYear + 3;
+  const price = p.house_price;
+  const down = Math.min(price, p.house_down ?? price * 0.2);
+  const loan = price - down;
+  const inflation = p.inflation / 100;
+  const nominal = Math.pow(1 + inflation, Math.max(0, year - baseYear));
+  const r = p.house_rate / 1200;
+  const n = Math.max(1, Math.round(p.house_term)) * 12;
+  let balance = loan * nominal;
+  const monthly = loan <= 0 ? 0 : r > 0 ? balance * r / (1 - Math.pow(1 + r, -n)) : balance / n;
+  // Mortgage insurance with less than 20% down, until the loan is down to 78% of the price.
+  const pmiUntil = down < price * 0.2 ? price * nominal * 0.78 : Infinity;
+  const years = [];
+  for (let j = 0; balance > 0.5 && j < n / 12; j++) {
+    const deflate = nominal * Math.pow(1 + inflation, j);
+    let interest = 0;
+    let paid = 0;
+    const pmi = balance > pmiUntil ? balance * PMI_RATE : 0;
+    for (let m = 0; m < 12 && balance > 0.5; m++) {
+      const i = balance * r;
+      const pay = Math.min(monthly, balance + i);
+      interest += i;
+      paid += pay;
+      balance -= pay - i;
+    }
+    years.push({ payment: paid / deflate, interest: interest / deflate, pmi: pmi / deflate, balance: Math.max(0, balance) / deflate });
+  }
+  const upkeep = price * (p.house_tax + p.house_upkeep) / 100 + p.house_insurance;
+  return {
+    year, price, down, loan, upkeep,
+    closing: price * p.house_closing / 100,
+    property: price * p.house_tax / 100,
+    monthly: monthly / nominal,
+    payoffYear: year + years.length,
+    years,
+    rent: p.house_rent || 0,
+  };
+}
+
+// What owning costs in a year instead of the rent (today's dollars), and what of it is deductible.
+function homeYear(home, p, year, retired) {
+  if (!home || year < home.year) return { cost: 0, interest: 0, property: 0, owned: false };
+  const m = home.years[year - home.year];
+  const loanCap = m && m.balance > 0 ? Math.min(1, MORTGAGE_DEBT_CAP / (m.balance + m.payment)) : 1;
+  const rentShare = retired ? (p.spending_retire?.[p.house_rent_category] ?? 100) / 100 : 1;
+  const once = year === home.year ? home.down + home.closing : 0;
+  return {
+    cost: once + (m ? m.payment + m.pmi : 0) + home.upkeep - home.rent * rentShare,
+    interest: m ? m.interest * loanCap : 0,
+    property: home.property,
+    owned: true,
+  };
 }
 
 // Inputs -----------------------------------------------------------------------------------------------------------
@@ -271,8 +377,8 @@ export function spendingRetired(p) {
     .reduce((sum, [ name, v ]) => sum + (Number(v) || 0) * ((p.spending_retire?.[name] ?? 100) / 100), 0);
 }
 
-export function fiTarget(p, age, year) {
-  const yearly = spendingRetired(p) + kidsAt(p, year).cost + (age < 65 ? p.health : 0);
+export function fiTarget(p, age, year, extra = 0) {
+  const yearly = spendingRetired(p) + kidsAt(p, year).cost + (age < 65 ? p.health : 0) + extra;
   return yearly / (p.withdrawal_rate / 100);
 }
 
@@ -456,10 +562,13 @@ function retiredYear(s, need, income, ctx, p) {
     gains: income.gains + plan.gains,
     investment: income.investment + plan.gains,
     ss: income.ss,
+    mortgageInterest: income.mortgageInterest,
+    property: income.property,
+    year: ctx.year,
   });
   const cost = (plan) => {
     const t = tax(plan);
-    const health = ctx.age < 65 ? healthCost(p, t.magi, ctx.household) : 0;
+    const health = ctx.insured > 0 ? healthCost({ ...p, health: p.health * ctx.insured }, t.magi, ctx.household) : 0;
     return { tax: t.total + plan.penalty, health };
   };
 
@@ -546,7 +655,6 @@ export function project(p, options = {}) {
   const market = options.market || steadyMarket(p);
   const detail = options.detail !== false;
   const ruleOf55 = retireAge >= 55;
-  const t = rules(p);
   const s = startState(p, baseYear);
   const ages = [];
   const totals = [];
@@ -563,6 +671,32 @@ export function project(p, options = {}) {
   const ssYearly = p.ss_amount ?? ssEstimate;
   const hsaCost = (amount) => Math.max(0, amount - p.hsa_employer - p.hsa_current) * (1 - working.pay);
   const payoutTax = p.payout_tax ?? working.pay * 100;
+  const home = homePlan(p, baseYear);
+  // Married years file jointly with the same settings.
+  const joint = { ...p, filing: "married" };
+  const spouse = p.spouse ? {
+    marriage: p.marriage_year ?? baseYear + 2,
+    stop: p.spouse_retire_year ?? baseYear + (retireAge - p.age),
+    ageNow: spouseAgeNow(p),
+  } : null;
+  if (spouse) {
+    spouse.ss = spouseSocialSecurity(p, spouse.ageNow + (spouse.stop - baseYear), socialSecurityBenefit(ssRecord, SS_FULL_AGE));
+    spouse.ssYear = baseYear + (p.ss_age - spouse.ageNow);
+  }
+  // The spouse's pay in a year (today's dollars): gross, their own 401(k) part, the employer's, Social Security and
+  // Medicare taxes.
+  const spousePay = (year) => {
+    if (!spouse || year < spouse.marriage || year >= spouse.stop) return null;
+    const age = spouse.ageNow + (year - baseYear);
+    const gross = p.spouse_income * Math.pow(1 + p.spouse_raise / 100, year - baseYear);
+    const own = Math.min(gross * p.spouse_k401 / 100, k401For(p, age));
+    const fica = 0.062 * Math.min(gross, SS_WAGE_BASE) + 0.0145 * gross;
+    return { gross, own, match: gross * p.spouse_match / 100, fica };
+  };
+  const extraSpending = (year, retired) => {
+    const married = spouse && year >= spouse.marriage;
+    return (married ? p.spouse_spending : 0) + homeYear(home, p, year, retired).cost;
+  };
   let depletedAge = null;
   let taxes = 0;
   let penalties = 0;
@@ -579,13 +713,24 @@ export function project(p, options = {}) {
       ages.push(age);
       totals.push(Math.max(0, total(s)));
       accounts.push({ brokerage: s.brokerage, roth: s.roth, traditional: s.traditional, hsa: s.hsa, k529: total529(s) });
-      targets.push(fiTarget(p, age, year));
+      // The target counts what owning costs once the home is bought, not the purchase itself.
+      const h = homeYear(home, p, year, true);
+      const once = home && year === home.year ? home.down + home.closing : 0;
+      const spouseHealth = spouse && year >= spouse.marriage && spouse.ageNow + i < 65 ? p.health : 0;
+      targets.push(fiTarget(p, age, year, (spouse && year >= spouse.marriage ? p.spouse_spending : 0) + h.cost - once + spouseHealth));
     }
     if (age === p.end_age) break;
     if (depletedAge !== null) continue;
 
     const retired = age >= retireAge;
-    const purchase = age === p.purchase_age ? p.purchase_amount : 0;
+    const married = spouse && year >= spouse.marriage;
+    const py = married ? joint : p;
+    const tYear = rules(py);
+    const house = homeYear(home, p, year, retired);
+    const sp = spousePay(year);
+    if (married && year === spouse.marriage) s.traditional += p.spouse_savings;
+    if (sp) s.traditional += sp.own + sp.match;
+    const purchase = (age === p.purchase_age ? p.purchase_amount : 0) + extraSpending(year, retired);
     const kids = kidsAt(p, year);
     const k529 = year529(s, p, year, retired ? 0.22 : working.ordinary);
     // What kids cost this year out of your own accounts: living costs and college not covered by a 529, plus 529
@@ -607,22 +752,35 @@ export function project(p, options = {}) {
       const payout = p.payouts ? (p.payout_schedule || []).filter((x) => x.year === year).reduce((sum, x) => sum + x.amount, 0) * (1 - payoutTax / 100) : 0;
       // Dividends and interest stay invested; their tax comes out of pay.
       const investmentTax = dividends * working.qualified + interest * working.ordinary;
-      const surplus = takeHome + bonus + payout - hsaCost(hsa) - p.roth_ira - spendNow - kidsCost - purchase - investmentTax;
+      // Paychecks withhold as single with the standard deduction: settle the difference filing jointly (with the
+      // spouse's pay) and itemizing make.
+      let settle = 0;
+      let spouseNet = 0;
+      if (married || house.interest > 0) {
+        const growth = Math.pow(1 + p.raise / 100, i);
+        const wages = working.taxableWages * growth;
+        const withheld = incomeTax(p, { ordinary: wages, year }).total;
+        const owed = incomeTax(py, { ordinary: wages + (sp ? sp.gross - sp.own : 0), mortgageInterest: house.interest, property: house.property, year }).total;
+        settle = withheld - owed;
+        if (sp) spouseNet = sp.gross - sp.own - sp.fica;
+      }
+      const surplus = takeHome + bonus + payout + spouseNet + settle - hsaCost(hsa) - p.roth_ira - spendNow - kidsCost - purchase - investmentTax;
       if (i === 0) { savingThisYear = k401 + hsa + p.roth_ira + Math.max(0, surplus); firstMatch = match; }
       s.basis += dividends + interest;
       if (surplus >= 0) {
         s.brokerage += surplus;
         s.basis += surplus;
       } else {
-        const r = retiredYear(s, -surplus, { ordinary: 0, gains: 0, investment: 0, ss: 0 }, { age, year, ladderFirst: 0, ruleOf55: false, household: t.household + kids.dependents }, p);
+        const r = retiredYear(s, -surplus, { ordinary: 0, gains: 0, investment: 0, ss: 0 }, { age, year, ladderFirst: 0, ruleOf55: false, household: tYear.household + kids.dependents, insured: 0 }, p);
         if (r.shortfall > 0) depletedAge = age;
       }
       takeHome *= 1 + p.raise / 100;
       bonus *= 1 + p.raise / 100;
       grow(s, p, age, retireAge, yearMarket, false, year);
     } else {
-      const ss = age >= p.ss_age ? ssYearly * (p.ss_shortfall && year >= SS_SHORTFALL.year ? SS_SHORTFALL.paid : 1) : 0;
-      let ordinary = interest;
+      const cut = p.ss_shortfall && year >= SS_SHORTFALL.year ? SS_SHORTFALL.paid : 1;
+      const ss = ((age >= p.ss_age ? ssYearly : 0) + (married && year >= spouse.ssYear ? spouse.ss : 0)) * cut;
+      let ordinary = interest + (sp ? sp.gross - sp.own : 0);
       let conversion = 0;
       if (p.ladder && age < 60 && s.traditional > 0) {
         conversion = Math.min(p.ladder_amount, s.traditional);
@@ -638,15 +796,18 @@ export function project(p, options = {}) {
         ordinary += rmd;
       }
       // Dividends and interest are paid out and spent first, with Social Security and any RMD.
-      const cashIn = dividends + interest + ss + rmd;
+      const cashIn = dividends + interest + ss + rmd + (sp ? sp.gross - sp.own - sp.fica : 0);
       const need = spendRetired + kidsCost + purchase - cashIn;
-      const ctx = { age, year, ladderFirst: p.ladder && age >= 60 ? Math.max(0, p.ladder_amount - rmd) : 0, ruleOf55, household: t.household + kids.dependents };
-      const r = retiredYear(s, need, { ordinary, gains: dividends, investment: dividends + interest, ss }, ctx, p);
+      // Health insurance before 65 for each of you, unless the spouse's job still covers it.
+      const covered = sp && p.spouse_health;
+      const insured = covered ? 0 : (age < 65 ? 1 : 0) + (married && spouse.ageNow + i < 65 ? 1 : 0);
+      const ctx = { age, year, ladderFirst: p.ladder && age >= 60 ? Math.max(0, p.ladder_amount - rmd) : 0, ruleOf55, household: tYear.household + kids.dependents, insured };
+      const r = retiredYear(s, need, { ordinary, gains: dividends, investment: dividends + interest, ss, mortgageInterest: house.interest, property: house.property }, ctx, py);
       if (r.surplus > 0) {
         s.brokerage += r.surplus;
         s.basis += r.surplus;
       }
-      if (firstHealth === null && age < 65) firstHealth = r.health;
+      if (firstHealth === null && insured > 0) firstHealth = r.health;
       taxes += r.tax;
       penalties += r.penalty;
       withdrawn += r.withdrawn + cashIn;
@@ -679,6 +840,8 @@ export function project(p, options = {}) {
     ssEstimate,
     ssYearly,
     ssRecord,
+    home,
+    spouse,
   };
 }
 

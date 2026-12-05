@@ -15,6 +15,9 @@ class Retirement::Baseline
   ASSUMED_INFLATION = 3
   # A deposit this many days after a deferred-pay vesting date is that vesting being paid.
   PAYOUT_LAG_DAYS = 0..21
+  # The subcategory holding rent: buying a home replaces it.
+  RENT_CATEGORY = /\Arent\z/i
+
   # Expense categories left out of spending: the projection works out taxes itself.
   TAX_CATEGORY = /\btax(es)?\b/i
 
@@ -209,7 +212,11 @@ class Retirement::Baseline
         .select { |c| c.category.parent_id.nil? && c.total.positive? && !c.category.name.to_s.match?(TAX_CATEGORY) }
         .sort_by { |c| -c.total }
         .map { |c| { name: c.category.name, amount: (c.total.to_d * scale).round } }
-      { months: months, categories: rows, last_year: totals_for(last_year) }
+      rent = totals.category_totals.find { |c| c.category.parent_id.present? && c.category.name.to_s.match?(RENT_CATEGORY) }
+      {
+        months: months, categories: rows, last_year: totals_for(last_year),
+        rent: rent && { amount: (rent.total.to_d * scale).round, category: rent.category.parent&.name }
+      }.compact
     end
 
     def totals_for(period)

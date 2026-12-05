@@ -6,6 +6,7 @@
   # [key, unit] per section, in order. Sections with their own extra controls add them below the fields.
   sections = {
     you: [ [ :age, :age ], [ :end_age, :age ] ],
+    spouse: [],
     accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ], [ :hsa_cash, :money ], [ :k529_balance, :money ] ],
     income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :k401_match, :percent ], [ :hsa_contribution, :money ], [ :hsa_employer, :money ], [ :roth_ira, :money ], [ :payout_tax, :percent ] ],
     spending: [],
@@ -45,16 +46,46 @@
     k529_balance: live.(b[:k529_balance] || 0),
     k529_contribution: t("#{scope}.hints.k529_contribution"),
     state_529_deduction: t("#{scope}.hints.state_529_deduction"),
-    ss_amount: t("#{scope}.hints.ss_amount")
+    ss_amount: t("#{scope}.hints.ss_amount"),
+    house_rent: (b.dig(:spending, :rent) ? t("#{scope}.hints.house_rent", amount: money.(b.dig(:spending, :rent, :amount)), category: b.dig(:spending, :rent, :category)) : t("#{scope}.hints.house_rent_none")),
+    house_down: t("#{scope}.hints.house_down"),
+    house_price: t("#{scope}.hints.house_price"),
+    house_tax: t("#{scope}.hints.house_tax"),
+    house_upkeep: t("#{scope}.hints.house_upkeep"),
+    house_closing: t("#{scope}.hints.house_closing"),
+    spouse_income: t("#{scope}.hints.spouse_income"),
+    spouse_k401: t("#{scope}.hints.spouse_k401"),
+    spouse_spending: t("#{scope}.hints.spouse_spending"),
+    spouse_savings: t("#{scope}.hints.spouse_savings"),
+    spouse_retire_year: t("#{scope}.hints.spouse_retire_year")
   }
-  steps = { money: 500, percent: 0.1, age: 1 }
+  steps = { money: 500, percent: 0.1, age: 1, year: 1 }
   input_class = "w-full rounded-lg border border-secondary bg-container px-3 py-2 text-sm text-primary focus-ring privacy-sensitive"
+  number_field = ->(key, unit) do
+    tag.label(class: "block space-y-1") do
+      safe_join([
+        tag.span(t("#{scope}.fields.#{key}"), class: "text-sm text-secondary"),
+        tag.input(type: "number", inputmode: "decimal", step: steps[unit], class: input_class,
+                  data: { retirement_target: "field", key: key, kind: "number", action: "input->retirement#changed" }),
+        (tag.span(field_hints[key], class: "block text-xs text-subdued privacy-sensitive") if field_hints[key].present?)
+      ].compact)
+    end
+  end
+  # Fields shown only while their switch is on.
+  group = ->(name, fields) do
+    tag.div(class: "grid grid-cols-1 sm:grid-cols-2 gap-3", data: { retirement_target: "group", group: name }) do
+      safe_join(fields.map { |key, unit| number_field.(key, unit) })
+    end
+  end
   labels = %w[retire_at headline.at_retirement headline.lasts headline.runs_out headline.success headline.median headline.reading
               tiles.never tiles.success_hint legend.total legend.target legend.median legend.band_inner legend.band_outer
               legend.brokerage legend.roth legend.traditional legend.hsa legend.k529 fields.kid_year
-              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health derived.match derived.ss]
+              spending.category spending.now spending.retire spending.total derived.gross derived.payout_tax derived.health derived.match derived.ss
+              derived.house derived.house_pmi derived.spouse derived.spouse_none]
     .index_with { |k| t("#{scope}.#{k}", age: "{age}", amount: "{amount}", percent: "{percent}", number: "{number}", now: "{now}",
-                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}", salary: "{salary}", retire: "{retire}", years: "{years}", cut: "{cut}") }
+                        retired: "{retired}", bracket: "{bracket}", ordinary: "{ordinary}", qualified: "{qualified}", salary: "{salary}", retire: "{retire}", years: "{years}", cut: "{cut}",
+                        loan: "{loan}", monthly: "{monthly}", first: "{first}", rent: "{rent}", payoff: "{payoff}", upkeep: "{upkeep}",
+                        upfront: "{upfront}", year: "{year}", stop: "{stop}", until: "{until}") }
   toggle = ->(key) { render DS::Toggle.new(id: "retirement_#{key}", name: "retirement[#{key}]", data: { retirement_target: "field", key: key, kind: "flag", action: "change->retirement#changed" }) }
   toggle_row = ->(key, hint = nil) do
     tag.div(class: "space-y-1") do
@@ -130,14 +161,15 @@
         <% end %>
 
         <div class="px-4 pb-4 space-y-3">
-          <% if section == :you %>
-            <label class="block space-y-1">
-              <span class="text-sm text-secondary"><%= t("#{scope}.fields.filing") %></span>
-              <select class="<%= input_class %>" data-retirement-target="field" data-key="filing" data-kind="text" data-action="change->retirement#changed">
-                <option value="single"><%= t("#{scope}.fields.filing_single") %></option>
-                <option value="married"><%= t("#{scope}.fields.filing_married") %></option>
-              </select>
-            </label>
+          <% if section == :spouse %>
+            <%= toggle_row.(:spouse, t("#{scope}.hints.spouse")) %>
+            <%= group.(:spouse, [ [ :marriage_year, :year ], [ :spouse_age, :age ], [ :spouse_income, :money ], [ :spouse_raise, :percent ],
+                                  [ :spouse_k401, :percent ], [ :spouse_match, :percent ], [ :spouse_spending, :money ], [ :spouse_savings, :money ],
+                                  [ :spouse_retire_year, :year ] ]) %>
+            <div class="space-y-3" data-retirement-target="group" data-group="spouse">
+              <%= toggle_row.(:spouse_health, t("#{scope}.hints.spouse_health")) %>
+              <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="spouse"></p>
+            </div>
           <% end %>
 
           <% if section == :kids %>
@@ -162,15 +194,7 @@
           <% if fields.any? %>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <% fields.each do |key, unit| %>
-                <label class="block space-y-1">
-                  <span class="text-sm text-secondary"><%= t("#{scope}.fields.#{key}") %></span>
-                  <input type="number" inputmode="decimal" step="<%= steps[unit] %>" class="<%= input_class %>"
-                         data-retirement-target="field" data-key="<%= key %>" data-kind="number"
-                         data-action="input->retirement#changed">
-                  <% if field_hints[key].present? %>
-                    <span class="block text-xs text-subdued privacy-sensitive"><%= field_hints[key] %></span>
-                  <% end %>
-                </label>
+                <%= number_field.(key, unit) %>
               <% end %>
             </div>
           <% end %>
@@ -205,6 +229,30 @@
           <% when :social_security %>
             <%= toggle_row.(:ss_shortfall, t("#{scope}.hints.ss_shortfall")) %>
             <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="ss"></p>
+          <% when :purchase %>
+            <%= toggle_row.(:house, t("#{scope}.hints.house")) %>
+            <div class="space-y-3" data-retirement-target="group" data-group="house">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <%= number_field.(:house_year, :year) %>
+                <%= number_field.(:house_price, :money) %>
+                <%= number_field.(:house_down, :money) %>
+                <%= number_field.(:house_rate, :percent) %>
+                <label class="block space-y-1">
+                  <span class="text-sm text-secondary"><%= t("#{scope}.fields.house_term") %></span>
+                  <select class="<%= input_class %>" data-retirement-target="field" data-key="house_term" data-kind="number" data-action="change->retirement#changed">
+                    <% [ 10, 15, 20, 30 ].each do |years| %>
+                      <option value="<%= years %>"><%= t("#{scope}.fields.house_term_years", count: years) %></option>
+                    <% end %>
+                  </select>
+                </label>
+                <%= number_field.(:house_rent, :money) %>
+                <%= number_field.(:house_tax, :percent) %>
+                <%= number_field.(:house_insurance, :money) %>
+                <%= number_field.(:house_upkeep, :percent) %>
+                <%= number_field.(:house_closing, :percent) %>
+              </div>
+              <p class="text-xs text-subdued privacy-sensitive" data-retirement-target="derived" data-derived="house"></p>
+            </div>
           <% when :taxes %>
             <%= toggle_row.(:ladder, t("#{scope}.hints.ladder")) %>
             <p class="text-xs text-subdued"><%= t("#{scope}.hints.rule_of_55") %></p>

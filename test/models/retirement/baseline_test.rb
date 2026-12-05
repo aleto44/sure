@@ -106,6 +106,17 @@ class Retirement::BaselineTest < ActiveSupport::TestCase
     assert_not_includes names, "Federal Tax"
   end
 
+  test "finds the rent the home would replace" do
+    home = @family.categories.create!(name: "Home (test)", color: "#4da568")
+    rent = @family.categories.create!(name: "Rent", color: "#4da568", parent: home)
+    create_transaction(account: @checking, amount: 1200, date: Date.current - 10, name: "Landlord", category: rent)
+
+    found = Retirement::Baseline.new(@family).to_h[:spending][:rent]
+
+    assert_equal "Home (test)", found[:category]
+    assert_operator found[:amount], :>, 0
+  end
+
   private
     def investment(name, subtype, balance)
       @family.accounts.create!(owner: users(:family_admin), name: name, balance: balance, cash_balance: balance, currency: "USD",

@@ -34,7 +34,7 @@ const COLORS = {
 export default class extends Controller {
   static targets = [
     "field", "headline", "subline", "reading", "chart", "legend", "retireSlider", "retireLabel",
-    "tile", "viewButton", "dollarsButton", "kids", "kidCount", "spending", "spendingTotal", "derived",
+    "tile", "viewButton", "dollarsButton", "kids", "kidCount", "spending", "spendingTotal", "derived", "group",
   ];
   static values = { baseline: Object, plan: Object, labels: Object, url: String, currency: String };
 
@@ -75,6 +75,13 @@ export default class extends Controller {
     p.kids = (this.settings.kids || []).map(Number);
     if (this.settings.age !== undefined && this.settings.age_year) p.age = this.settings.age + (b.year - this.settings.age_year);
     if (this.settings.bonus === undefined) p.bonus = this.defaultBonus(p);
+    // A home and a spouse: dated a few years out until set, rent from the spending data.
+    const rent = b.spending?.rent;
+    if (this.settings.house_rent === undefined) p.house_rent = rent?.amount ?? 0;
+    p.house_rent_category = rent?.category;
+    p.house_year ??= b.year + 3;
+    p.marriage_year ??= b.year + 2;
+    p.spouse_age ??= p.age;
     p.retire_age = Math.min(Math.max(p.retire_age, p.age + 1), p.end_age - 1);
     return p;
   }
@@ -100,6 +107,7 @@ export default class extends Controller {
     }
     this.renderKids(p);
     this.renderSpending(p);
+    this.showGroups(p);
     this.syncSlider(p);
     this.markButtons();
   }
@@ -119,6 +127,7 @@ export default class extends Controller {
     }
     if (key === "age") this.settings.age_year = this.baselineValue.year;
     if (key === "age" || key === "end_age") this.syncSlider(this.params());
+    if (field.dataset.kind === "flag") this.showGroups(this.params());
     this.scheduleRecalc();
     this.scheduleSave();
   }
@@ -294,6 +303,10 @@ export default class extends Controller {
     this.retireLabelTarget.textContent = this.label("retire_at", { age: p.retire_age });
   }
 
+  showGroups(p) {
+    for (const el of this.groupTargets) el.hidden = !p[el.dataset.group];
+  }
+
   markButtons() {
     for (const button of this.viewButtonTargets) this.mark(button, button.dataset.view === this.view);
     for (const button of this.dollarsButtonTargets) this.mark(button, button.dataset.dollars === this.dollars);
@@ -394,6 +407,10 @@ export default class extends Controller {
     return `${value < 0 ? "-" : ""}${symbol}${text}`;
   }
 
+  exactMoney(value) {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: this.currencyValue || "USD", maximumFractionDigits: 0 }).format(value);
+  }
+
   percent(rate, digits = 0) {
     return `${(rate * 100).toFixed(digits)}%`;
   }
@@ -418,14 +435,38 @@ export default class extends Controller {
         cut: this.money(run.ssYearly * 0.77),
       }),
       health: this.label("derived.health", { amount: this.money(run.firstHealth) }),
+      house: this.houseText(run.home),
+      spouse: run.spouse
+        ? this.label("derived.spouse", { year: run.spouse.marriage, amount: this.money(run.spouse.ss), until: run.spouse.ssYear, stop: run.spouse.stop })
+        : this.label("derived.spouse_none"),
     };
     for (const el of this.derivedTargets) el.textContent = values[el.dataset.derived] || "";
     const ss = this.fieldTargets.find((f) => f.dataset.key === "ss_amount");
     if (ss) ss.placeholder = Math.round(run.ssEstimate);
     const payoutTax = this.fieldTargets.find((f) => f.dataset.key === "payout_tax");
     if (payoutTax) payoutTax.placeholder = run.payoutTax.toFixed(1);
+    const down = this.fieldTargets.find((f) => f.dataset.key === "house_down");
+    if (down) down.placeholder = Math.round(this.p.house_price * 0.2);
+    const spouseStop = this.fieldTargets.find((f) => f.dataset.key === "spouse_retire_year");
+    if (spouseStop) spouseStop.placeholder = this.p.year + (this.p.retire_age - this.p.age);
     const bonus = this.fieldTargets.find((f) => f.dataset.key === "bonus");
     if (bonus && this.settings.bonus === undefined && document.activeElement !== bonus) bonus.value = this.p.bonus;
+  }
+
+  houseText(home) {
+    if (!home) return "";
+    const first = home.years[0] || { payment: 0, pmi: 0 };
+    const text = this.label("derived.house", {
+      loan: this.exactMoney(home.loan),
+      monthly: this.exactMoney(home.monthly),
+      first: this.exactMoney(first.payment + first.pmi + home.upkeep),
+      rent: this.exactMoney(home.rent),
+      payoff: home.payoffYear,
+      age: this.p.age + (home.payoffYear - this.p.year),
+      upkeep: this.exactMoney(home.upkeep),
+      upfront: this.exactMoney(home.down + home.closing),
+    });
+    return first.pmi > 0 ? `${text} ${this.label("derived.house_pmi", { amount: this.exactMoney(first.pmi) })}` : text;
   }
 
   render() {

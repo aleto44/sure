@@ -18,6 +18,7 @@ en:
       reset_confirm: Reset every setting on this page? Everything goes back to what your data shows (your age is kept).
       sections:
         you: You & timeline
+        spouse: Spouse
         accounts: Accounts today
         income: Income & saving
         spending: Spending
@@ -26,13 +27,10 @@ en:
         investing: Investing
         taxes: Taxes & early access
         social_security: Social Security
-        purchase: Big one-time purchase
+        purchase: Big purchases & a home
       fields:
         age: Your age
         end_age: Plan until age
-        filing: Tax filing
-        filing_single: Single
-        filing_married: Married filing jointly
         brokerage: Brokerage and cash
         brokerage_basis: What you paid for it (cost basis)
         roth: Roth
@@ -82,8 +80,31 @@ en:
         ss_amount: Social Security a year (blank = estimated)
         ss_shortfall: Plan for the trust fund shortfall
         ss_age: Starting at age
-        purchase_amount: Amount
+        purchase_amount: One-time purchase
         purchase_age: At age
+        house: Buying a home
+        house_year: Buying in (year)
+        house_price: Price
+        house_down: Down payment
+        house_rate: Mortgage rate (%)
+        house_term: Mortgage length
+        house_term_years: "%{count} years"
+        house_rent: Rent it replaces (a year)
+        house_tax: Property tax (% of price a year)
+        house_insurance: Homeowner's insurance a year
+        house_upkeep: Upkeep (% of price a year)
+        house_closing: Closing costs (% of price)
+        spouse: Married
+        marriage_year: Married in (year)
+        spouse_age: Their age now
+        spouse_income: Their pay a year (gross)
+        spouse_raise: Their raises above inflation (%/yr)
+        spouse_k401: Into their 401(k) (% of pay)
+        spouse_match: Their employer's match (% of pay)
+        spouse_spending: Their spending a year
+        spouse_savings: Retirement savings they bring
+        spouse_retire_year: They stop working in (year)
+        spouse_health: Their job covers health insurance while they work
       spending:
         category: Category
         now: Now, a year
@@ -92,6 +113,10 @@ en:
       derived:
         gross: "Worked back from your take-home pay: about %{amount} gross, a %{bracket} federal bracket. Dividends are taxed at %{qualified}, interest at %{ordinary} (with state and the 3.8% investment tax)."
         payout_tax: "Deferred pay is taxed at %{percent}."
+        house: "Loan %{loan}: %{monthly} a month for principal and interest, fixed, so it weighs less each year. The first year all in (with tax, insurance and upkeep): %{first}, instead of %{rent} rent. Paid off in %{payoff} (you'd be %{age}); after that %{upkeep} a year. Up front: %{upfront} (down payment and closing)."
+        house_pmi: "Under 20% down: %{amount} of mortgage insurance the first year, until you owe less than 78% of the price."
+        spouse: "Filing jointly from %{year}. Their Social Security: about %{amount} a year from %{until} (their own, or half of yours if that's more). They work until %{stop}."
+        spouse_none: Not married in this plan.
         ss: "Estimated from your pay history: %{amount} a year from %{age} if you retire at %{retire} (%{years} years of earnings; the best 35 count, so each year you stop earlier lowers it). With the shortfall: %{cut} from 2033."
         match: "Employer match: about %{amount} a year, on base pay of about %{salary} (worked back from your regular paychecks)."
         health: "First year retired before 65: %{amount} (from that year's income)."
@@ -125,6 +150,21 @@ en:
         hsa_employer: Your employer's deposits don't come out of your pay; the rest of the maximum does (after the tax it saves).
         k529_contribution: "One 529 per kid, from birth until the age below, invested in an age-based mix (mostly stocks for a baby, mostly bonds by college). College is paid from the kid's own 529 first, tax-free; what's left goes to a younger sibling, or for the last kid is withdrawn, its growth taxed plus a 10% penalty. 529 money counts in your totals."
         state_529_deduction: North Carolina has none; some states deduct contributions up to a yearly amount.
+        house: Rent stops from that year; the mortgage, property tax, insurance and upkeep replace it. The down payment and closing costs come out of savings. The home itself isn't counted as money to retire on. In today's dollars.
+        house_rent: "From your spending: %{amount} a year in %{category} > Rent (net of anything shared)."
+        house_rent_none: No rent category found in your spending; type what you pay a year.
+        house_price: In today's dollars; it's assumed to cost that plus inflation when you buy.
+        house_down: Blank = 20%. Under 20% adds mortgage insurance.
+        house_tax: Around 0.7-1% is typical in North Carolina.
+        house_upkeep: Repairs and maintenance; about 1% of the price a year is the usual rule.
+        house_closing: Paid with the down payment.
+        spouse: From the year you marry you file jointly (it changes your brackets, deductions and the ACA), and their pay, 401(k), spending and Social Security join the plan. Rough estimates are fine.
+        spouse_health: Otherwise both of you buy insurance (ACA) once you've retired, until 65.
+        spouse_income: In today's dollars. Social and Medicare taxes are worked out.
+        spouse_k401: Their own part (capped at the yearly maximum). Their 401(k) is pooled with yours in the projection.
+        spouse_spending: What they'd add to the household's spending, beyond your own spending above.
+        spouse_savings: Added to traditional (401(k)/IRA) money when you marry.
+        spouse_retire_year: Blank = the year you retire.
         ss_amount: Blank uses the estimate below. Type a figure from your ssa.gov statement to use that instead.
         ss_shortfall: "The Social Security trust fund is projected to run short in 2033, after which about 77% of benefits can be paid unless Congress acts (Trustees' 2025 report)."
         state_deduction: Blank uses North Carolina's ($12,750 single, $25,500 joint).
