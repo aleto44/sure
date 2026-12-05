@@ -482,6 +482,8 @@ Rails.application.routes.draw do
 
   # Deferred compensation: grants of deferred cash, private company units and
   # options, their vesting schedules, and the company's yearly unit price.
+  resource :retirement, only: %i[show update], path: "retire"
+
   resource :deferred_comp, only: :show, controller: "deferred_comp" do
     resources :grants, only: %i[new create edit update destroy], module: :deferred_comp
     resources :prices, only: %i[new create edit update destroy], module: :deferred_comp

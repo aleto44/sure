@@ -17,6 +17,7 @@ en:
         home: Home
         plan: Plan
         reports: Reports
+        retire: Retire
         goals: Goals
         transactions: Transactions
     auth:

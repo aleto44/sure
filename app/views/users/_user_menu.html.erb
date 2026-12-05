@@ -55,6 +55,9 @@
         icon: "settings",
         href: intro_mode ? settings_profile_path : accounts_path(return_to: request.fullpath)
       ) %>
+      <% unless intro_mode %>
+        <%= render DS::MenuItem.new(variant: "link", roving: false, text: t(".reports"), icon: "chart-bar", href: reports_path) %>
+      <% end %>
       <%= render DS::MenuItem.new(variant: "link", roving: false, text: t(".changelog"), icon: "box", href: changelog_path) %>
 
       <% if self_hosted? && !intro_mode %>

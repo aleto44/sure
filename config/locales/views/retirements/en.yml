@@ -1,0 +1,111 @@
+---
+en:
+  retirements:
+    show:
+      title: Retire
+      subtitle: When you could stop working, starting from your real balances. Everything is in today's dollars unless you switch to future dollars.
+      views:
+        aria_label: Projection
+        steady: Steady
+        monte_carlo: Monte Carlo
+        accounts: Accounts
+      dollars:
+        aria_label: Dollars
+        today: Today $
+        future: Future $
+      retire_at: Retire at %{age}
+      reset: Reset everything to the defaults
+      reset_confirm: Reset every setting on this page? Balances go back to your live ones.
+      saved: Saved
+      sections:
+        you: You & timeline
+        accounts: Accounts today
+        income: Income & saving
+        spending: Spending
+        kids: Kids
+        market: Market
+        taxes: Taxes & early access
+        social_security: Social Security
+        purchase: Big one-time purchase
+      fields:
+        age: Your age
+        end_age: Plan until age
+        filing: Tax filing
+        filing_single: Single
+        filing_married: Married filing jointly
+        brokerage: Brokerage and cash
+        brokerage_basis: What you paid for it (cost basis)
+        roth: Roth
+        roth_contributions: Roth contributions (withdrawable any time)
+        traditional: Traditional (401(k), IRA)
+        hsa: HSA
+        take_home: Take-home pay a year (after taxes and 401(k))
+        k401: 401(k) + match a year
+        roth_ira: Roth IRA a year (from take-home)
+        hsa_contribution: HSA a year (from pay)
+        raise: Raises above inflation (%/yr)
+        payouts: Count deferred pay still to come
+        payout_tax: Tax on deferred pay (%)
+        expenses: Spending a year now
+        retire_spending: Spending in retirement (% of now)
+        health: Health insurance before 65 (a year)
+        kid_count: Kids
+        kid_year: Kid %{number} arrives in
+        kid_cost: Cost per kid a year (ages 0-17)
+        college: Pay for college
+        college_cost: College per kid a year (ages 18-21)
+        return_working: Return while working (%/yr, before inflation)
+        return_retired: Return once retired (%/yr, before inflation)
+        inflation: Inflation (%/yr)
+        volatility: Volatility (% a year, Monte Carlo)
+        withdrawal_rate: Withdrawal rate for the FI target (%)
+        state_tax: State income tax (%)
+        ladder: Roth conversion ladder
+        ladder_amount: Convert a year
+        ss_amount: Social Security a year
+        ss_age: Starting at age
+        purchase_amount: Amount
+        purchase_age: At age
+      hints:
+        live: "Live: %{amount}"
+        live_reset: Use live balances
+        last_year: "Last 12 months in Money: %{amount}"
+        conversions: "Conversions by year: %{list}. Each becomes withdrawable five years after."
+        payouts: "Deferred pay still to come (before tax): %{list}. Counted only while you're working."
+        no_payouts: No deferred pay is scheduled.
+        ladder: While retired before 59½, moves this much a year from traditional to Roth (taxed then, spendable five years later). From 60, the same amount comes out of traditional first.
+        rule_of_55: Retiring at 55 or later unlocks 401(k) money without the penalty (rule of 55).
+      tiles:
+        fi_age: FI age
+        fi_age_hint: Savings reach the FI target
+        earliest_steady: Earliest retirement
+        earliest_steady_hint: Money lasts with steady returns
+        earliest_safe: Earliest with 90% odds
+        earliest_safe_hint: Monte Carlo, 250 paths
+        success: Monte Carlo success
+        success_hint: Money lasts to %{age}
+        saving: Saving this year
+        saving_hint: 401(k), Roth, HSA and the rest of take-home
+        penalties: Early-withdrawal penalties
+        penalties_hint: Total over retirement
+        tax_rate: Average tax on withdrawals
+        tax_rate_hint: Federal and state, in retirement
+        never: Not by %{age}
+      headline:
+        at_retirement: at retirement (age %{age})
+        lasts: Money lasts past %{age}
+        runs_out: Money runs out at %{age}
+        success: "%{percent}% chance it lasts to %{age}"
+        median: "Median at retirement: %{amount}"
+        reading: "Age %{age}: %{amount}"
+      legend:
+        total: Total
+        target: FI target
+        median: Median
+        band_inner: 25-75%
+        band_outer: 10-90%
+        brokerage: Brokerage
+        roth: Roth
+        traditional: Traditional
+        hsa: HSA
+      footnote: A rough estimate, not advice. Not modelled - taxes on Social Security, required minimum distributions, state deductions and asset allocation.
