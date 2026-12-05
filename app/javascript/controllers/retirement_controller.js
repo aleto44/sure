@@ -12,7 +12,7 @@ import {
 // the settings to the family (debounced). Balances, take-home pay and spending default to the family's live figures
 // (the baseline); anything the user typed wins.
 const LIVE_KEYS = [ "brokerage", "brokerage_basis", "roth", "roth_contributions", "traditional", "hsa" ];
-const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "expenses" ];
+const BASELINE_KEYS = [ ...LIVE_KEYS, "take_home", "bonus", "raise", "roth_ira", "expenses" ];
 const SAVE_DELAY = 600;
 const RECALC_DELAY = 120;
 
@@ -62,6 +62,8 @@ export default class extends Controller {
     p.roth_conversions = b.roth_conversions || [];
     p.payout_schedule = b.payouts || [];
     p.kids = (this.settings.kids || []).map(Number);
+    // An age typed in an earlier year moves on by itself.
+    if (this.settings.age !== undefined && this.settings.age_year) p.age = this.settings.age + (b.year - this.settings.age_year);
     p.retire_age = Math.min(Math.max(p.retire_age, p.age + 1), p.end_age - 1);
     return p;
   }
@@ -89,6 +91,7 @@ export default class extends Controller {
       if (!Number.isFinite(n)) return;
       this.settings[key] = n;
     }
+    if (key === "age") this.settings.age_year = this.baselineValue.year;
     if (key === "age" || key === "end_age") this.syncSlider(this.params());
     this.scheduleRecalc();
     this.scheduleSave();

@@ -39,7 +39,8 @@ en:
         roth_contributions: Roth contributions (withdrawable any time)
         traditional: Traditional (401(k), IRA)
         hsa: HSA
-        take_home: Take-home pay a year (after taxes and 401(k))
+        take_home: Regular take-home pay a year (after taxes and 401(k))
+        bonus: Bonus a year, after tax
         k401: 401(k) + match a year
         roth_ira: Roth IRA a year (from take-home)
         hsa_contribution: HSA a year (from pay)
@@ -69,9 +70,14 @@ en:
       hints:
         live: "Live: %{amount}"
         live_reset: Use live balances
-        last_year: "Last 12 months in Money: %{amount}"
+        take_home: "From your paychecks: %{count} a year, the latest %{amount}."
+        bonus: "Counted the year it's earned, deferred part included (after an assumed 40% tax): %{list}. The default is their average."
+        raise: "Your paychecks two years apart grew %{percent}% a year more than inflation."
+        k401: Your 401(k) provider reports balances, not contributions. The 2026 limit is $24,500, plus any employer match.
+        roth_ira: "Moved into IRAs over the last 12 months: %{amount} (and %{taxable} into brokerage accounts)."
+        expenses: "Last 12 months in Money: %{amount} (%{list})."
         conversions: "Conversions by year: %{list}. Each becomes withdrawable five years after."
-        payouts: "Deferred pay still to come (before tax): %{list}. Counted only while you're working."
+        payouts: "Deferred pay already earned, still to come (before tax): %{list}. Counted only while you're working."
         no_payouts: No deferred pay is scheduled.
         ladder: While retired before 59½, moves this much a year from traditional to Roth (taxed then, spendable five years later). From 60, the same amount comes out of traditional first.
         rule_of_55: Retiring at 55 or later unlocks 401(k) money without the penalty (rule of 55).

@@ -3,8 +3,8 @@
 // Everything is in today's dollars: returns are real, (1 + nominal) / (1 + inflation) - 1, and tax brackets are
 // assumed to keep pace with inflation. One step per year of age, starting from today's balances.
 //
-// While working: take-home pay (rising by `raise` above inflation) pays the Roth IRA contribution, spending and kids;
-// what's left goes to the brokerage account (or is drawn from it). The 401(k) and HSA contributions come out of pay
+// While working: take-home pay and the after-tax bonus (both rising by `raise` above inflation) pay the Roth IRA
+// contribution, spending and kids; what's left goes to the brokerage account (or is drawn from it). The 401(k) and HSA contributions come out of pay
 // before take-home. Deferred pay (`payouts`, by calendar year) arrives while still working, after `payout_tax`.
 //
 // In retirement, spending (plus kids, health insurance before 65, a one-time purchase, minus Social Security) is drawn
@@ -35,7 +35,7 @@ const TAX = {
 export const DEFAULTS = {
   age: 30, end_age: 95, retire_age: 45, filing: "single", state_tax: 4,
   brokerage: 0, brokerage_basis: 0, roth: 0, roth_contributions: 0, traditional: 0, hsa: 0,
-  take_home: 0, k401: 31000, roth_ira: 7500, hsa_contribution: 0, raise: 1,
+  take_home: 0, bonus: 0, k401: 24500, roth_ira: 7500, hsa_contribution: 0, raise: 1,
   expenses: 60000, retire_spending: 100, health: 8000,
   kids: [], kid_cost: 18000, college: false, college_cost: 25000,
   return_working: 9, return_retired: 7, inflation: 3, volatility: 15, withdrawal_rate: 4,
@@ -259,6 +259,7 @@ export function project(p, options = {}) {
   let withdrawn = 0;
   let savingThisYear = null;
   let takeHome = p.take_home;
+  let bonus = p.bonus || 0;
 
   for (let age = p.age, i = 0; age <= p.end_age; age++, i++) {
     const year = baseYear + i;
@@ -285,7 +286,7 @@ export function project(p, options = {}) {
       s.roth += p.roth_ira;
       s.rothContributions += p.roth_ira;
       const payout = p.payouts ? (p.payout_schedule || []).filter((x) => x.year === year).reduce((sum, x) => sum + x.amount, 0) * (1 - p.payout_tax / 100) : 0;
-      const surplus = takeHome - p.roth_ira - p.expenses - kids - purchase + payout;
+      const surplus = takeHome + bonus - p.roth_ira - p.expenses - kids - purchase + payout;
       if (i === 0) savingThisYear = p.k401 + p.hsa_contribution + p.roth_ira + Math.max(0, surplus);
       if (surplus >= 0) {
         s.brokerage += surplus;
@@ -295,6 +296,7 @@ export function project(p, options = {}) {
         if (r.shortfall > 0) depletedAge = age;
       }
       takeHome *= 1 + p.raise / 100;
+      bonus *= 1 + p.raise / 100;
     } else {
       const ss = age >= p.ss_age ? p.ss_amount : 0;
       const need = Math.max(0, p.expenses * (p.retire_spending / 100) + kids + (age < 65 ? p.health : 0) + purchase - ss);

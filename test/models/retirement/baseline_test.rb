@@ -43,6 +43,29 @@ class Retirement::BaselineTest < ActiveSupport::TestCase
     assert_equal [ { year: 2025, amount: 5000 } ], baseline[:roth_conversions]
   end
 
+  test "reads regular pay, the bonus and raises from the paychecks" do
+    paycheck = @family.categories.create!(name: "Paycheck (test)", color: "#4da568")
+    today = Date.new(2026, 12, 5)
+    date = Date.new(2023, 11, 15)
+    while date <= today
+      amount = date < Date.new(2025, 1, 1) ? 4000 : 4160
+      create_transaction(account: @checking, date: date, amount: -amount, name: "PAYROLL", category: paycheck)
+      date = date.day == 15 ? date.end_of_month : (date + 1.month).change(day: 15)
+    end
+    [ 2024, 2025, 2026 ].each do |year|
+      create_transaction(account: @checking, date: Date.new(year, 3, 14), amount: -30000, name: "PAYROLL", category: paycheck)
+    end
+
+    baseline = Retirement::Baseline.new(@family, on: today).to_h
+
+    assert_equal 24, baseline[:paychecks]
+    assert_in_delta 24 * 4160, baseline[:take_home], 1
+    assert_equal 30000, baseline[:bonus]
+    assert_equal [ 2026, 2025, 2024 ], baseline[:bonus_years].map { |y| y[:year] }
+    # 4000 -> 4160 over two years is 2% a year, less the assumed 3% inflation
+    assert_in_delta(-1.0, baseline[:raise], 0.05)
+  end
+
   private
     def investment(name, subtype, balance)
       @family.accounts.create!(owner: users(:family_admin), name: name, balance: balance, cash_balance: balance, currency: "USD",

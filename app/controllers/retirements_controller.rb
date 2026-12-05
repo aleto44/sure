@@ -4,7 +4,7 @@ class RetirementsController < ApplicationController
   SCALAR_KEYS = %w[
     age end_age retire_age filing state_tax
     brokerage brokerage_basis roth roth_contributions traditional hsa
-    take_home k401 roth_ira hsa_contribution raise
+    age_year take_home bonus k401 roth_ira hsa_contribution raise
     expenses retire_spending health
     kid_cost college college_cost
     return_working return_retired inflation volatility withdrawal_rate

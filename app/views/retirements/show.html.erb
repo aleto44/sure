@@ -6,7 +6,7 @@
   sections = {
     you: [ [ :age, :age ], [ :end_age, :age ] ],
     accounts: [ [ :brokerage, :money ], [ :brokerage_basis, :money ], [ :roth, :money ], [ :roth_contributions, :money ], [ :traditional, :money ], [ :hsa, :money ] ],
-    income: [ [ :take_home, :money ], [ :k401, :money ], [ :roth_ira, :money ], [ :hsa_contribution, :money ], [ :raise, :percent ] ],
+    income: [ [ :take_home, :money ], [ :bonus, :money ], [ :raise, :percent ], [ :k401, :money ], [ :roth_ira, :money ], [ :hsa_contribution, :money ] ],
     spending: [ [ :expenses, :money ], [ :retire_spending, :percent ], [ :health, :money ] ],
     kids: [ [ :kid_cost, :money ], [ :college_cost, :money ] ],
     market: [ [ :return_working, :percent ], [ :return_retired, :percent ], [ :inflation, :percent ], [ :volatility, :percent ], [ :withdrawal_rate, :percent ] ],
@@ -14,9 +14,16 @@
     social_security: [ [ :ss_amount, :money ], [ :ss_age, :age ] ],
     purchase: [ [ :purchase_amount, :money ], [ :purchase_age, :age ] ]
   }
-  live_hints = {
-    brokerage: money.(b[:brokerage]), brokerage_basis: money.(b[:brokerage_basis]), roth: money.(b[:roth]),
-    roth_contributions: money.(b[:roth_contributions]), traditional: money.(b[:traditional]), hsa: money.(b[:hsa])
+  live = ->(amount) { t("#{scope}.hints.live", amount: money.(amount)) }
+  field_hints = {
+    brokerage: live.(b[:brokerage]), brokerage_basis: live.(b[:brokerage_basis]), roth: live.(b[:roth]),
+    roth_contributions: live.(b[:roth_contributions]), traditional: live.(b[:traditional]), hsa: live.(b[:hsa]),
+    take_home: (t("#{scope}.hints.take_home", count: b[:paychecks], amount: money.(b[:latest_paycheck])) if b[:paychecks]),
+    bonus: (t("#{scope}.hints.bonus", list: b[:bonus_years].map { |y| "#{y[:year]} #{money.(y[:amount])}" }.join(", ")) if b[:bonus_years].present?),
+    raise: (t("#{scope}.hints.raise", percent: b[:raise]) if b[:raise]),
+    k401: t("#{scope}.hints.k401"),
+    roth_ira: t("#{scope}.hints.roth_ira", amount: money.(b[:roth_ira] || 0), taxable: money.(b[:taxable_contributions] || 0)),
+    expenses: t("#{scope}.hints.expenses", amount: money.(b[:expenses]), list: Array(b[:top_expenses]).map { |c| "#{c[:name]} #{money.(c[:amount])}" }.join(", "))
   }
   steps = { money: 500, percent: 0.1, age: 1, year: 1 }
   input_class = "w-full rounded-lg border border-secondary bg-container px-3 py-2 text-sm text-primary focus-ring privacy-sensitive"
@@ -112,12 +119,6 @@
             <div class="grid grid-cols-2 gap-3" data-retirement-target="kids"></div>
           <% end %>
 
-          <% if section == :income %>
-            <p class="text-xs text-subdued privacy-sensitive"><%= t("#{scope}.hints.last_year", amount: money.(b[:take_home])) %> (<%= t("#{scope}.fields.take_home").downcase %>)</p>
-          <% end %>
-          <% if section == :spending %>
-            <p class="text-xs text-subdued privacy-sensitive"><%= t("#{scope}.hints.last_year", amount: money.(b[:expenses])) %></p>
-          <% end %>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <% fields.each do |key, unit| %>
@@ -126,8 +127,8 @@
                 <input type="number" inputmode="decimal" step="<%= steps[unit] %>" class="<%= input_class %>"
                        data-retirement-target="field" data-key="<%= key %>" data-kind="number"
                        data-action="input->retirement#changed">
-                <% if live_hints[key] %>
-                  <span class="block text-xs text-subdued privacy-sensitive"><%= t("#{scope}.hints.live", amount: live_hints[key]) %></span>
+                <% if field_hints[key] %>
+                  <span class="block text-xs text-subdued privacy-sensitive"><%= field_hints[key] %></span>
                 <% end %>
               </label>
             <% end %>
