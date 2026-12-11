@@ -63,7 +63,7 @@
             <thead>
               <tr class="text-xs font-medium text-secondary uppercase">
                 <% columns.each_with_index do |(key, label, align), i| %>
-                  <th scope="col" class="px-3 py-2 font-medium bg-container-inset whitespace-nowrap text-<%= align %> <%= "#{sticky} !bg-container-inset" if i.zero? %>"
+                  <th scope="col" class="<%= i.zero? ? "pl-2 pr-1.5 sm:px-3" : "px-3" %> py-2 font-medium bg-container-inset whitespace-nowrap text-<%= align %> <%= "#{sticky} !bg-container-inset" if i.zero? %>"
                       aria-sort="<%= key == "value" ? "descending" : "none" %>">
                     <button type="button" class="inline-flex items-center gap-1 uppercase hover:text-primary <%= "flex-row-reverse" if align == "right" %>"
                       data-table-sort-target="header" data-action="table-sort#sort" data-table-sort-key-param="<%= key %>">
@@ -88,16 +88,18 @@
                     data-sort-cost="<%= ret&.previous&.amount&.to_f %>"
                     data-sort-return_pct="<%= ret&.percent&.to_f %>"
                     data-sort-return="<%= ret&.value&.amount&.to_f %>">
-                  <td class="px-3 py-2.5 <%= sticky %>">
+                  <%# On phones the pinned Holding column drops the logo and narrows, so the
+                      figures beside it stay readable. %>
+                  <td class="pl-2 pr-1.5 sm:px-3 py-2.5 <%= sticky %>">
                     <div class="flex items-center gap-2.5">
                       <% if position.security.logo_url.present? %>
-                        <img src="<%= position.security.logo_url %>" alt="" class="w-7 h-7 rounded-full border border-secondary shrink-0">
+                        <img src="<%= position.security.logo_url %>" alt="" class="hidden sm:block w-7 h-7 rounded-full border border-secondary shrink-0">
                       <% else %>
-                        <div class="w-7 h-7 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary shrink-0">
+                        <div class="hidden sm:flex w-7 h-7 rounded-full bg-container-inset items-center justify-center text-xs font-medium text-secondary shrink-0">
                           <%= position.ticker.to_s.first(2).presence || "—" %>
                         </div>
                       <% end %>
-                      <div class="min-w-0 max-w-28 sm:max-w-40">
+                      <div class="min-w-0 max-w-20 sm:max-w-40">
                         <p class="truncate"><%= position.ticker %></p>
                         <p class="text-xs text-secondary font-normal truncate" title="<%= subtitle %>"><%= subtitle %></p>
                       </div>
@@ -125,14 +127,14 @@
                 <%# Cash, and accounts that report a balance but no holdings, so
                     the total below is the portfolio value shown above. %>
                 <tr class="text-secondary">
-                  <td class="px-3 py-2.5 <%= sticky %>"><%= t(".cash_and_other") %></td>
+                  <td class="pl-2 pr-1.5 sm:px-3 py-2.5 <%= sticky %>"><span class="block max-w-20 sm:max-w-40 whitespace-normal"><%= t(".cash_and_other") %></span></td>
                   <td class="px-3 py-2.5 text-right tabular-nums"><%= number_to_percentage(portfolio.positive? ? rest / portfolio * 100 : 0, precision: 1) %></td>
                   <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(Money.new(rest, currency)) %></td>
                   <td colspan="5"></td>
                 </tr>
               <% end %>
               <tr class="font-medium border-t border-secondary">
-                <td class="px-3 py-2.5 <%= sticky %>"><%= t(".total", count: positions.size) %></td>
+                <td class="pl-2 pr-1.5 sm:px-3 py-2.5 <%= sticky %>"><%= t(".total", count: positions.size) %></td>
                 <td class="px-3 py-2.5 text-right tabular-nums text-secondary">100%</td>
                 <td class="px-3 py-2.5 text-right tabular-nums privacy-sensitive"><%= format_money(Money.new(portfolio, currency)) %></td>
                 <% if (today_total = investment_statement.day_change) %>
