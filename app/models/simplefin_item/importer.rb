@@ -6,6 +6,9 @@ class SimplefinItem::Importer
   # SimpleFIN Bridge refuses a request whose date range is longer than this
   # ("Requested date range exceeds recommended range of 45 days").
   MAX_REQUEST_DAYS = 45
+  # The Bridge measures the limit in elapsed time. `n.days` keeps the wall-clock
+  # time across a DST change, which makes a window 45 days plus an hour long.
+  MAX_REQUEST_SECONDS = MAX_REQUEST_DAYS * 86_400
 
   attr_reader :simplefin_item, :simplefin_provider, :sync
 
@@ -13,7 +16,6 @@ class SimplefinItem::Importer
     @simplefin_item = simplefin_item
     @simplefin_provider = simplefin_provider
     @sync = sync
-    @enqueued_holdings_job_ids = Set.new
     @reconciled_account_ids = Set.new  # Debounce pending reconciliation per run
   end
 
@@ -102,12 +104,19 @@ class SimplefinItem::Importer
   private
 
     # Minimal upsert and balance update for balances-only mode
-    def import_account_minimal_and_balance(account_data)
+    def import_account_minimal_and_balance(account_data, requested_at: @requested_at || Time.current)
+      simplefin_item.with_lock { import_balance_snapshot(account_data, requested_at: requested_at) }
+    end
+
+    def import_balance_snapshot(account_data, requested_at:)
       account_id = account_data[:id].to_s
       return if account_id.blank?
 
       sfa = simplefin_item.simplefin_accounts.find_or_initialize_by(account_id: account_id)
-      sfa.assign_attributes(
+      return if sfa.account_requested_at && requested_at < sfa.account_requested_at
+
+      attrs = {
+        account_requested_at: requested_at,
         name: account_data[:name],
         account_type: (account_data["type"].presence || account_data[:type].presence || sfa.account_type.presence || "unknown"),
         currency: (account_data[:currency].presence || account_data["currency"].presence || sfa.currency.presence || sfa.current_account&.currency.presence || simplefin_item.family&.currency.presence || "USD"),
@@ -116,7 +125,11 @@ class SimplefinItem::Importer
         balance_date: normalize_balance_date(account_data["balance-date"] || account_data[:"balance-date"]),
         raw_payload: account_data,
         org_data: account_data[:org]
-      )
+      }
+      if attrs[:balance_date] && sfa.balance_date && attrs[:balance_date] < sfa.balance_date
+        attrs.except!(:current_balance, :available_balance, :balance_date)
+      end
+      sfa.assign_attributes(attrs)
       begin
         sfa.save!
       rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
@@ -136,9 +149,9 @@ class SimplefinItem::Importer
         adapter = Account::ProviderImportAdapter.new(acct)
 
         # Normalize balances for SimpleFIN liabilities so immediate UI is correct after discovery
-        bal   = to_decimal(account_data[:balance])
-        avail = to_decimal(account_data[:"available-balance"])
-        observed = account_data[:balance].nil? ? avail : bal
+        bal   = to_decimal(sfa.current_balance)
+        avail = to_decimal(sfa.available_balance)
+        observed = sfa.current_balance.nil? ? avail : bal
 
         is_linked_liability = [ "CreditCard", "Loan" ].include?(acct.accountable_type)
         inferred = begin
@@ -229,7 +242,7 @@ class SimplefinItem::Importer
 
         adapter.update_balance(
           balance: normalized,
-          cash_balance: is_liability ? normalized : account_data[:"available-balance"],
+          cash_balance: is_liability ? normalized : sfa.available_balance,
           source: "simplefin"
         )
       end
@@ -400,8 +413,8 @@ class SimplefinItem::Importer
       #   We do NOT use the small initial lookback (7 days) here, because that
       #   would clip the very first chunk to ~1 week and prevent further history.
       user_start_date = simplefin_item.sync_start_date
-      implied_max_lookback_days = chunk_size_days * max_requests
-      default_start_date = implied_max_lookback_days.days.ago
+      # Measured in elapsed time like each chunk, so the cap always reaches it.
+      default_start_date = Time.current - (MAX_REQUEST_SECONDS * max_requests)
       target_start_date = user_start_date ? user_start_date.beginning_of_day : default_start_date
 
       # Enforce maximum 1-year lookback since SimpleFIN rarely provides more than 90 days
@@ -431,7 +444,7 @@ class SimplefinItem::Importer
         chunk_count += 1
 
         # Calculate chunk start date - always use exactly chunk_size_days to stay within limits
-        chunk_start_date = chunk_end_date - chunk_size_days.days
+        chunk_start_date = chunk_end_date - (chunk_size_days * 86_400)
 
         # Don't go back further than the target start date
         if chunk_start_date < target_start_date
@@ -588,7 +601,7 @@ class SimplefinItem::Importer
       windows = []
       window_start = start_date
       while window_start < end_date
-        window_end = [ window_start + MAX_REQUEST_DAYS.days, end_date ].min
+        window_end = [ window_start + MAX_REQUEST_SECONDS, end_date ].min
         windows << [ window_start, window_end ]
         window_start = window_end
       end
@@ -743,6 +756,7 @@ class SimplefinItem::Importer
       begin
         # Track API request count for quota awareness
         stats["api_requests"] = stats.fetch("api_requests", 0) + 1
+        @requested_at = Time.current
         accounts_data = simplefin_provider.get_accounts(
           simplefin_item.access_url,
           start_date: start_date,
@@ -811,7 +825,30 @@ class SimplefinItem::Importer
         end
       end
 
+      attach_connection_org_data!(accounts_data)
       accounts_data
+    end
+
+    # Protocol v2 accounts carry a conn_id instead of an org object, and the
+    # institution details sit in the top-level connections list. Give each
+    # such account the org hash that the rest of the import reads.
+    def attach_connection_org_data!(accounts_data)
+      connections = Array(accounts_data[:connections]).index_by { |connection| connection[:conn_id].to_s }
+      return if connections.empty?
+
+      Array(accounts_data[:accounts]).each do |account_data|
+        next if account_data[:org].present?
+
+        connection = connections[account_data[:conn_id].to_s]
+        next if connection.nil?
+
+        account_data[:org] = {
+          id: connection[:org_id],
+          name: connection[:org_name].presence || connection[:name],
+          url: connection[:org_url],
+          "sfin-url": connection[:sfin_url]
+        }.compact
+      end
     end
 
     def determine_sync_start_date
@@ -836,7 +873,82 @@ class SimplefinItem::Importer
       nil
     end
 
-    def import_account(account_data)
+    # The rotation for `stored` against `transactions`, and the payload they merge
+    # into (see import_account). A method so the save can run it again against
+    # the payload as stored.
+    def merged_transaction_payload(stored, transactions, account_id)
+      # Stored rows the bridge re-issued under a new id give way to the new row,
+      # or the id-keyed merge below keeps both and each becomes an entry.
+      id_rotation = SimplefinAccount::TransactionIdRotation.new(stored, transactions)
+      existing_transactions = id_rotation.retained_rows
+
+      Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
+
+      # Build a map of key => best_tx
+      best_by_key = {}
+
+      comparator = lambda do |a, b|
+        ax = a.with_indifferent_access
+        bx = b.with_indifferent_access
+
+        # Key dates
+        a_posted = ax[:posted].to_i
+        b_posted = bx[:posted].to_i
+        a_trans  = ax[:transacted_at].to_i
+        b_trans  = bx[:transacted_at].to_i
+
+        a_pending = !!ax[:pending]
+        b_pending = !!bx[:pending]
+
+        # 1) Prefer real posted date over 0/blank
+        a_has_posted = a_posted > 0
+        b_has_posted = b_posted > 0
+        return a if a_has_posted && !b_has_posted
+        return b if b_has_posted && !a_has_posted
+
+        # 2) Prefer later posted date
+        if a_posted != b_posted
+          return a_posted > b_posted ? a : b
+        end
+
+        # 3) Prefer non-pending over pending
+        if a_pending != b_pending
+          return a_pending ? b : a
+        end
+
+        # 4) Prefer later transacted_at
+        if a_trans != b_trans
+          return a_trans > b_trans ? a : b
+        end
+
+        # 5) Stable: keep 'a'
+        a
+      end
+
+      build_key = lambda do |tx|
+        t = tx.with_indifferent_access
+        t[:id] || t[:fitid] || [ t[:posted], t[:amount], t[:description] ]
+      end
+
+      (existing_transactions + transactions).each do |tx|
+        key = build_key.call(tx)
+        if (cur = best_by_key[key])
+          best_by_key[key] = comparator.call(cur, tx)
+        else
+          best_by_key[key] = tx
+        end
+      end
+
+      merged_transactions = best_by_key.values
+
+      [ id_rotation, merged_transactions ]
+    end
+
+    def import_account(account_data, requested_at: @requested_at || Time.current)
+      simplefin_item.with_lock { import_account_snapshot(account_data, requested_at: requested_at) }
+    end
+
+    def import_account_snapshot(account_data, requested_at:)
       account_id = account_data[:id].to_s
 
       # Validate required account_id to prevent duplicate creation
@@ -878,6 +990,7 @@ class SimplefinItem::Importer
 
       # Update all attributes; only update transactions if present to avoid wiping prior data
       attrs = {
+        account_requested_at: requested_at,
         name: account_data[:name],
         account_type: (account_data["type"].presence || account_data[:type].presence || "unknown"),
         currency: (account_data[:currency].presence || account_data["currency"].presence || simplefin_account.currency.presence || simplefin_account.current_account&.currency.presence || simplefin_item.family&.currency.presence || "USD"),
@@ -888,70 +1001,21 @@ class SimplefinItem::Importer
         org_data: account_data[:org]
       }
 
+      if attrs[:balance_date] && simplefin_account.balance_date && attrs[:balance_date] < simplefin_account.balance_date
+        attrs.except!(:current_balance, :available_balance, :balance_date)
+      end
+
+      stale_snapshot = simplefin_account.account_requested_at && requested_at < simplefin_account.account_requested_at
+      attrs = {} if stale_snapshot
+      holdings = nil if simplefin_account.holdings_requested_at && requested_at < simplefin_account.holdings_requested_at
+
       # Merge transactions from chunked/regular imports (accumulate history).
       # Prefer non-pending records with a real posted timestamp over earlier
       # pending placeholders that sometimes come back with posted: 0.
+      id_rotation = nil
       if transactions.is_a?(Array) && transactions.any?
-        existing_transactions = simplefin_account.raw_transactions_payload.to_a
-
-        Rails.logger.info "SimplefinItem::Importer#import_account - Merging transactions for account_id=#{account_id}: #{existing_transactions.count} existing + #{transactions.count} new"
-
-        # Build a map of key => best_tx
-        best_by_key = {}
-
-        comparator = lambda do |a, b|
-          ax = a.with_indifferent_access
-          bx = b.with_indifferent_access
-
-          # Key dates
-          a_posted = ax[:posted].to_i
-          b_posted = bx[:posted].to_i
-          a_trans  = ax[:transacted_at].to_i
-          b_trans  = bx[:transacted_at].to_i
-
-          a_pending = !!ax[:pending]
-          b_pending = !!bx[:pending]
-
-          # 1) Prefer real posted date over 0/blank
-          a_has_posted = a_posted > 0
-          b_has_posted = b_posted > 0
-          return a if a_has_posted && !b_has_posted
-          return b if b_has_posted && !a_has_posted
-
-          # 2) Prefer later posted date
-          if a_posted != b_posted
-            return a_posted > b_posted ? a : b
-          end
-
-          # 3) Prefer non-pending over pending
-          if a_pending != b_pending
-            return a_pending ? b : a
-          end
-
-          # 4) Prefer later transacted_at
-          if a_trans != b_trans
-            return a_trans > b_trans ? a : b
-          end
-
-          # 5) Stable: keep 'a'
-          a
-        end
-
-        build_key = lambda do |tx|
-          t = tx.with_indifferent_access
-          t[:id] || t[:fitid] || [ t[:posted], t[:amount], t[:description] ]
-        end
-
-        (existing_transactions + transactions).each do |tx|
-          key = build_key.call(tx)
-          if (cur = best_by_key[key])
-            best_by_key[key] = comparator.call(cur, tx)
-          else
-            best_by_key[key] = tx
-          end
-        end
-
-        merged_transactions = best_by_key.values
+        stored_snapshot = simplefin_account.raw_transactions_payload.to_a
+        id_rotation, merged_transactions = merged_transaction_payload(stored_snapshot, transactions, account_id)
         attrs[:raw_transactions_payload] = merged_transactions
 
         Rails.logger.info "SimplefinItem::Importer#import_account - Merged result for account_id=#{account_id}: #{merged_transactions.count} total transactions"
@@ -971,24 +1035,17 @@ class SimplefinItem::Importer
 
       # Track whether incoming holdings are new/changed so we can materialize and refresh balances
       holdings_changed = false
-      if holdings.is_a?(Array) && holdings.any?
-        prior = simplefin_account.raw_holdings_payload.to_a
-        if prior != holdings
-          attrs[:raw_holdings_payload] = holdings
-          # Also mirror into raw_payload['holdings'] so downstream calculators can use it
-          raw = simplefin_account.raw_payload.is_a?(Hash) ? simplefin_account.raw_payload.deep_dup : {}
-          raw = raw.with_indifferent_access
-          raw[:holdings] = holdings
-          attrs[:raw_payload] = raw
-          holdings_changed = true
-        end
+      if holdings.is_a?(Array)
+        holdings_changed = simplefin_account.raw_holdings_payload != holdings.as_json
+        attrs[:raw_holdings_payload] = holdings
+        attrs[:holdings_requested_at] = requested_at
       end
 
       simplefin_account.assign_attributes(attrs)
 
       # Inactive detection/toggling (non-blocking)
       begin
-        update_inactive_state(simplefin_account, account_data)
+        update_inactive_state(simplefin_account, account_data) unless stale_snapshot
       rescue => e
         Rails.logger.warn("SimpleFin: inactive-state evaluation failed for sfa=#{simplefin_account.id || account_id}: #{e.class} - #{e.message}")
       end
@@ -999,7 +1056,29 @@ class SimplefinItem::Importer
       end
 
       begin
-        simplefin_account.save!
+        # Entries move to their new ids only if the payload naming those ids saves.
+        SimplefinAccount.transaction(requires_new: true) do
+          # Another sync of this account may have saved since the payload was read
+          # (syncs can overlap once the first is over five minutes old). The row
+          # lock serialises the two; pairing again against what is stored keeps
+          # the re-keys and the payload on one snapshot, or the stale payload
+          # would put an id back beside the entry the other sync re-keyed.
+          if id_rotation && simplefin_account.persisted?
+            stored_now = SimplefinAccount.where(id: simplefin_account.id).lock.pick(:raw_transactions_payload).to_a
+            if stored_now != stored_snapshot
+              id_rotation, simplefin_account.raw_transactions_payload = merged_transaction_payload(stored_now, transactions, account_id)
+            end
+
+            # That sync's repair_stale_linkages may also have moved the linkage to
+            # this account. The associations were loaded before the lock, so they
+            # are read again: re-keying through a stale (empty) linkage would skip
+            # the entry and save the new id beside it.
+            %i[account account_provider linked_account].each { |name| simplefin_account.association(name).reset }
+          end
+
+          id_rotation&.rekey_entries!(simplefin_account.current_account)
+          simplefin_account.save!
+        end
 
         # Log final state after save for debugging
         if is_investment
@@ -1028,11 +1107,7 @@ class SimplefinItem::Importer
 
           # If holdings changed for an investment/crypto account, enqueue holdings apply job and recompute cash balance
           if holdings_changed && [ "Investment", "Crypto" ].include?(acct.accountable_type)
-            # Debounce per importer run per SFA
-            unless @enqueued_holdings_job_ids.include?(simplefin_account.id)
-              SimplefinHoldingsApplyJob.perform_later(simplefin_account.id)
-              @enqueued_holdings_job_ids << simplefin_account.id
-            end
+            SimplefinHoldingsApplyJob.perform_later(simplefin_account.id)
 
             # Recompute cash balance using existing calculator; avoid altering canonical ledger balances
             begin

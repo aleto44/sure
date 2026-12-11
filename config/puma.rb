@@ -34,7 +34,8 @@ if rails_env == "production"
   # variable to match the number of processors.
   workers_count = Integer(ENV.fetch("WEB_CONCURRENCY") { 1 })
   sidekiq_in_puma = ENV["SIDEKIQ_IN_PUMA"] == "true"
-  workers workers_count if workers_count > 1
+  # Always set: Puma defaults workers to WEB_CONCURRENCY, so 1 would otherwise start a one-worker cluster.
+  workers(workers_count > 1 ? workers_count : 0)
 
   preload_app!
 

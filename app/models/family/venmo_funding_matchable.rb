@@ -50,7 +50,7 @@ module Family::VenmoFundingMatchable
       used_bank_ids = Set.new
       paired = 0
 
-      unmatched_transactions(Entry.where(account: venmo_account).where("entries.amount > 0"))
+      unmatched_transactions(Entry.where(account: venmo_account).excluding_scheduled.where("entries.amount > 0"))
         .where.not("entries.name ~* ?", CASHOUT_NAME.source)
         .order("entries.date", "entries.created_at")
         .each do |payment|

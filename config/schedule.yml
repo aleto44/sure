@@ -69,6 +69,19 @@ refresh_live_quotes_close:
   active_job: true
   queue: "scheduled"
   description: "Live stock quotes at the close"
+recover_push_deliveries:
+  cron: "*/15 * * * *" # PushDelivery::CLAIM_TIMEOUT
+  class: "RecoverPushDeliveriesJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Re-enqueues push deliveries whose enqueue failed or whose claim was abandoned"
+
+sync_scheduled_items:
+  cron: "*/15 * * * *" # SyncSchedule::TICK
+  class: "SyncScheduledItemsJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Syncs provider connections whose per-connection schedule has come due"
 
 sync_property_valuations:
   cron: "30 1 1 * *" # monthly on the 1st at 1:30 AM
@@ -119,6 +132,9 @@ generate_recurring_occurrences:
   queue: "scheduled"
   description: "Materializes the rolling window of recurring-transaction occurrences for every family"
 
+
+# Fork: no weekly_cleanup (an AI chat; the fork has no AI).
+
 generate_insights:
   cron: "0 6 * * *" # daily at 6:00 AM UTC, after the nightly cleanup jobs
   class: "GenerateInsightsJob"
@@ -139,3 +155,5 @@ refresh_maintained_goal_targets:
   active_job: true
   queue: "scheduled"
   description: "Recomputes the floor of reserves expressed in months of expenses"
+
+# Fork: no backfill_account_logos (Account::LogoFetcher is off for privacy).

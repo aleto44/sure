@@ -51,7 +51,7 @@ module Family::CardPaymentMatchable
     end
 
     def park_unmatched_card_payments(card_ids)
-      Entry.where(account_id: card_ids, entryable_type: "Transaction", excluded: false)
+      Entry.where(account_id: card_ids, entryable_type: "Transaction", excluded: false).excluding_scheduled
         .where("entries.amount < 0")
         .joins("JOIN transactions ON transactions.id = entries.entryable_id")
         .where(transactions: { kind: "standard" })

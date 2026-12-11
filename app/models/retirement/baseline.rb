@@ -371,7 +371,7 @@ class Retirement::Baseline
         traditional_ids = bucket_accounts(:traditional).map(&:id)
 
         bucket_accounts(:roth).each do |account|
-          account.entries.where(entryable_type: "Transaction").where("entries.amount < 0").includes(:entryable).find_each do |entry|
+          account.entries.excluding_scheduled.where(entryable_type: "Transaction").where("entries.amount < 0").includes(:entryable).find_each do |entry|
             transaction = entry.entryable
             next unless transaction.kind.in?(Transaction::TRANSFER_KINDS)
 
@@ -383,7 +383,7 @@ class Retirement::Baseline
             end
           end
 
-          account.entries.where(entryable_type: "Trade").includes(:entryable).find_each do |entry|
+          account.entries.excluding_scheduled.where(entryable_type: "Trade").includes(:entryable).find_each do |entry|
             trade = entry.entryable
             next unless trade.investment_activity_label == "Transfer" && entry.amount.zero?
 
