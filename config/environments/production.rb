@@ -27,6 +27,14 @@ Rails.application.configure do
   # every one (~100 importmap modules) on each visit. Other files in public/ are linked with a ?v= version.
   config.public_file_server.headers = { "cache-control" => "public, max-age=#{1.year.to_i}, immutable" }
 
+  # No reverse proxy compresses responses here (tailscale serve passes them through), and pages carry large chart
+  # data, so gzip text responses in the app: the dashboard's HTML shrinks about tenfold. Inserted before the static
+  # file server so first loads of assets are compressed too; images are already compressed and left alone.
+  config.middleware.insert_before ActionDispatch::Static, Rack::Deflater, include: %w[
+    text/html text/vnd.turbo-stream.html text/css text/javascript application/javascript application/json
+    image/svg+xml text/plain
+  ]
+
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
   # config.asset_host = "http://assets.example.com"
 
