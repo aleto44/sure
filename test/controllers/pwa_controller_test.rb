@@ -19,4 +19,23 @@ class PwaControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "application/javascript", response.media_type
   end
+
+  test "version reports the deployed commit uncached" do
+    Sure.stubs(:commit_sha).returns("abc123")
+
+    get "/version"
+
+    assert_response :success
+    assert_equal({ "commit" => "abc123" }, response.parsed_body)
+    assert_equal "no-store", response.headers["Cache-Control"]
+  end
+
+  test "pages carry their commit for the update card" do
+    Sure.stubs(:commit_sha).returns("abc123")
+    sign_in users(:family_admin)
+
+    get root_url
+
+    assert_select "#app-update[hidden][data-controller='app-update'][data-app-update-current-value='abc123'][data-app-update-url-value='/version']"
+  end
 end

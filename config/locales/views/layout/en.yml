@@ -37,6 +37,8 @@ en:
         download_complete: Download complete
         download_failed: Download failed. Please try again.
         download_location: The file is in your Downloads folder.
+        update: Update
+        update_available: A new version is ready
     trial:
       open_demo: Open demo
       data_deleted_in_days: Data deleted in %{days} days
