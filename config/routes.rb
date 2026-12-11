@@ -389,6 +389,9 @@ Rails.application.routes.draw do
     resource :preferences, only: %i[show update]
     resource :budget_shares, only: :update
     resource :appearance, only: %i[show update]
+    resource :live_quotes, only: %i[show update destroy] do
+      post :refresh
+    end
     resource :debug, only: :show
     resource :background_jobs, controller: "background_jobs", only: :show do
       post :cancel

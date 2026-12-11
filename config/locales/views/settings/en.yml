@@ -395,6 +395,7 @@ en:
       api_keys_label: API Keys
       appearance_label: Appearance
       bank_sync_label: Bank sync
+      live_quotes_label: Live stock prices
       debug_label: Debug
     settings_nav_link_large:
       next: Next

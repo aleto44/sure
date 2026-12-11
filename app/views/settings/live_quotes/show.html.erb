@@ -1,0 +1,54 @@
+<%= content_for :page_title, t(".title") %>
+
+<%= settings_section title: t(".title"), subtitle: t(".subtitle") do %>
+  <div class="space-y-4">
+    <ul class="text-sm text-secondary list-disc ml-5 space-y-1">
+      <li><%= t(".plaid_truth") %></li>
+      <li><%= t(".what_is_sent") %></li>
+      <li><%= t(".when") %></li>
+    </ul>
+
+    <% if @family.live_quotes_enabled? %>
+      <div class="rounded-lg bg-container-inset p-4 space-y-1">
+        <p class="text-sm font-medium text-primary flex items-center gap-2">
+          <%= icon "circle-check", size: "sm", color: "success" %>
+          <%= t(".connected", count: @securities_count) %>
+        </p>
+        <p class="text-sm text-secondary">
+          <% if @family.live_quotes_refreshed_at %>
+            <%= t(".last_update", time: l(@family.live_quotes_refreshed_at.in_time_zone(@family.timezone.presence || "America/New_York"), format: :long)) %>
+          <% else %>
+            <%= t(".no_update_yet") %>
+          <% end %>
+        </p>
+      </div>
+
+      <% if @family.live_quotes_error.present? %>
+        <%= render DS::Alert.new(variant: :warning, title: t(".error_title"), message: @family.live_quotes_error) %>
+      <% end %>
+
+      <div class="flex flex-wrap gap-2">
+        <%= render DS::Button.new(text: t(".refresh"), icon: "refresh-cw", variant: "outline", href: refresh_settings_live_quotes_path, method: :post) %>
+        <%= render DS::Button.new(text: t(".disconnect"), icon: "unplug", variant: "outline", href: settings_live_quotes_path, method: :delete,
+              confirm: CustomConfirm.new(title: t(".disconnect_confirm_title"), body: t(".disconnect_confirm_body"), btn_text: t(".disconnect"), destructive: true)) %>
+      </div>
+    <% else %>
+      <ol class="text-sm text-primary list-decimal ml-5 space-y-2">
+        <li><%= t(".step_signup_html", url: "https://www.tiingo.com") %></li>
+        <li><%= t(".step_token_html", url: "https://www.tiingo.com/account/api/token") %></li>
+        <li><%= t(".step_paste") %></li>
+      </ol>
+
+      <%= styled_form_with scope: :live_quotes, url: settings_live_quotes_path, method: :patch, class: "space-y-3" do |form| %>
+        <%= form.password_field :tiingo_key,
+              label: t(".key_label"),
+              placeholder: t(".key_placeholder"),
+              autocomplete: "off",
+              autocapitalize: "none",
+              spellcheck: "false",
+              required: true %>
+        <%= form.submit t(".connect") %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

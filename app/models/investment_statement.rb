@@ -36,7 +36,15 @@ class InvestmentStatement
 
   # Total portfolio value across all investment accounts
   def portfolio_value
-    investment_accounts.sum { |a| convert_to_family_currency(a.balance, a.currency) }
+    investment_accounts.sum do |account|
+      convert_to_family_currency(account.balance + live_quotes.balance_adjustment(account), account.currency)
+    end
+  end
+
+  # When the newest live quote shown was taken, or nil when the provider's
+  # prices are newest (LiveQuote::Overlay).
+  def live_quotes_as_of
+    live_quotes.as_of
   end
 
   def portfolio_value_money
@@ -63,16 +71,19 @@ class InvestmentStatement
 
   # All current holdings across investment accounts. Holdings are returned in
   # their native currency; callers that aggregate across accounts must convert
-  # to family currency via convert_to_family_currency.
+  # to family currency via convert_to_family_currency. An Array: live quotes
+  # newer than the provider's prices are applied in memory (LiveQuote::Overlay).
   #
   # Memoized: top_holdings, allocation, unrealized_gains, unrealized_gains_trend,
   # and day_change each call this, so an unmemoized version ran the same
   # DISTINCT ON query up to 5x per dashboard/report request.
   def current_holdings
-    @current_holdings ||= Holding::CurrentForInvestmentAccounts
-      .new(investment_account_ids)
-      .relation
-      .includes(:security, :account)
+    @current_holdings ||= live_quotes.apply(
+      Holding::CurrentForInvestmentAccounts
+        .new(investment_account_ids)
+        .relation
+        .includes(:security, account: :accountable)
+    )
   end
 
   # Top investments rolled up by security across accounts, ranked by
@@ -281,6 +292,10 @@ class InvestmentStatement
   end
 
   private
+    def live_quotes
+      LiveQuote::Overlay.for(family)
+    end
+
     # Today's rates for every currency present on the family's investment
     # accounts and their holdings. Mirrors BalanceSheet::AccountTotals#exchange_rates.
     def exchange_rates

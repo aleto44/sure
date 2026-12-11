@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_05_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -914,6 +914,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_010000) do
     t.datetime "updated_at", null: false
     t.string "vector_store_id"
     t.uuid "deferred_comp_account_id"
+    t.text "live_quotes_tiingo_key"
+    t.datetime "live_quotes_refreshed_at"
+    t.string "live_quotes_error"
     t.index ["bills_feed_token"], name: "index_families_on_bills_feed_token", unique: true
     t.index ["deferred_comp_account_id"], name: "index_families_on_deferred_comp_account_id"
     t.check_constraint "categorization_confidence_threshold >= 0::numeric AND categorization_confidence_threshold <= 1::numeric", name: "chk_families_categorization_confidence_threshold"
@@ -1603,6 +1606,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_010000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_kraken_items_on_family_id"
     t.index ["status"], name: "index_kraken_items_on_status"
+  end
+
+  create_table "live_quotes", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "security_id", null: false
+    t.decimal "price", precision: 19, scale: 4, null: false
+    t.decimal "previous_close", precision: 19, scale: 4
+    t.string "currency", null: false
+    t.datetime "quoted_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["security_id"], name: "index_live_quotes_on_security_id", unique: true
   end
 
   create_table "llm_usages", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3120,6 +3134,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_010000) do
   add_foreign_key "invitations", "users", column: "inviter_id"
   add_foreign_key "kraken_accounts", "kraken_items"
   add_foreign_key "kraken_items", "families"
+  add_foreign_key "live_quotes", "securities", on_delete: :cascade
   add_foreign_key "llm_usages", "families"
   add_foreign_key "lunchflow_accounts", "lunchflow_items"
   add_foreign_key "lunchflow_items", "families"

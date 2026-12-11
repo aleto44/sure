@@ -208,6 +208,47 @@ class Provider::Tiingo < Provider
     end
   end
 
+  LiveQuoteData = Data.define(:ticker, :price, :previous_close, :quoted_at)
+
+  # Tiingo writes share classes with a dash (BRK-B) and matches tickers lowercase.
+  def self.live_ticker(ticker)
+    ticker.to_s.strip.downcase.tr(".", "-")
+  end
+
+  # Whether Tiingo accepts the key, without spending a data request.
+  def valid_key?
+    with_provider_response do
+      response = client.get("#{base_url}/api/test")
+      JSON.parse(response.body)["message"].present?
+    end
+  end
+
+  # The latest IEX-derived price of each US stock or ETF, all in one request.
+  # Tickers Tiingo doesn't know are left out.
+  def fetch_live_quotes(tickers)
+    with_provider_response do
+      throttle_request
+      response = client.get("#{base_url}/iex/") do |req|
+        req.params["tickers"] = tickers.map { |ticker| self.class.live_ticker(ticker) }.uniq.join(",")
+      end
+
+      Array(JSON.parse(response.body)).filter_map do |row|
+        price = row["tngoLast"].presence || row["last"].presence
+        quoted_at = row["timestamp"].presence || row["lastSaleTimestamp"].presence
+        next if row["ticker"].blank? || price.blank? || quoted_at.blank?
+
+        LiveQuoteData.new(
+          ticker: self.class.live_ticker(row["ticker"]),
+          price: BigDecimal(price.to_s),
+          previous_close: row["prevClose"].presence && BigDecimal(row["prevClose"].to_s),
+          quoted_at: Time.zone.parse(quoted_at.to_s)
+        )
+      end
+    rescue JSON::ParserError => e
+      raise Error, "Invalid response format: #{e.message}"
+    end
+  end
+
   private
     attr_reader :api_key
 

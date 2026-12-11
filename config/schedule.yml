@@ -47,6 +47,29 @@ sync_investments_after_close:
   queue: "scheduled"
   description: "Refreshes investment connections' prices after the market closes"
 
+# laptop-server: live stock quotes (Tiingo) between Plaid updates, every 5 minutes from the open (9:30) to just
+# after the close (16:05) NY time on weekdays. Families without a key are skipped.
+refresh_live_quotes_open:
+  cron: "30-55/5 9 * * 1-5 America/New_York"
+  class: "RefreshLiveQuotesJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Live stock quotes in the first half hour of trading"
+
+refresh_live_quotes_market_hours:
+  cron: "*/5 10-15 * * 1-5 America/New_York"
+  class: "RefreshLiveQuotesJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Live stock quotes while the market is open"
+
+refresh_live_quotes_close:
+  cron: "0,5 16 * * 1-5 America/New_York"
+  class: "RefreshLiveQuotesJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Live stock quotes at the close"
+
 sync_property_valuations:
   cron: "30 1 1 * *" # monthly on the 1st at 1:30 AM
   class: "SyncPropertyValuationsJob"

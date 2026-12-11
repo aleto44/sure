@@ -751,6 +751,12 @@ class Account < ApplicationRecord
     clear_attribute_changes(restored.keys)
   end
 
+  # The balance with any live quotes newer than the provider's prices
+  # (LiveQuote::Overlay); the stored balance stays the provider's.
+  def live_balance_money
+    Money.new(balance + LiveQuote::Overlay.for(Current.family&.id == family_id ? Current.family : family_id).balance_adjustment(self), currency)
+  end
+
   def current_holdings
     if (provider_snapshot_date = latest_provider_holdings_snapshot_date)
       holdings

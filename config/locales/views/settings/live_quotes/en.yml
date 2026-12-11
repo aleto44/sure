@@ -1,0 +1,34 @@
+---
+en:
+  settings:
+    live_quotes:
+      show:
+        title: Live stock prices
+        subtitle: Keep stock and ETF values current between bank syncs, using free quotes from Tiingo.
+        plaid_truth: Your bank connection (Plaid) stays the source of truth. A live price is shown only while it's newer than Plaid's, and Plaid's next update replaces it. Nothing from Tiingo is saved into your holdings or history.
+        what_is_sent: Only ticker symbols (like KO or VOO) are sent to Tiingo. No amounts, accounts or names.
+        when: Prices update every 5 minutes while the US market is open. Mutual funds and money market funds keep Plaid's once-a-day price.
+        step_signup_html: Create a free account at <a href="%{url}" target="_blank" rel="noopener noreferrer" class="underline">tiingo.com</a> (the free plan is enough).
+        step_token_html: Copy your API token from <a href="%{url}" target="_blank" rel="noopener noreferrer" class="underline">tiingo.com/account/api/token</a>.
+        step_paste: Paste it below. It's checked with Tiingo and stored encrypted.
+        key_label: Tiingo API token
+        key_placeholder: Paste your token
+        connect: Connect
+        connected:
+          one: Connected to Tiingo. 1 stock or ETF gets live prices.
+          other: Connected to Tiingo. %{count} stocks and ETFs get live prices.
+        last_update: Last update %{time}
+        no_update_yet: The first update is on its way.
+        error_title: The last update failed
+        refresh: Update now
+        disconnect: Disconnect
+        disconnect_confirm_title: Disconnect live stock prices?
+        disconnect_confirm_body: Your token is deleted and values go back to Plaid's prices only.
+      update:
+        blank: Paste your Tiingo API token first.
+        connected: Connected. Live prices are on their way.
+        rejected: Tiingo didn't accept that token. Check it and try again.
+      refresh:
+        started: Updating prices. Refresh the page in a moment.
+      destroy:
+        disconnected: Live stock prices are off. Values use Plaid's prices only.

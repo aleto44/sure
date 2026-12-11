@@ -107,14 +107,14 @@ class UI::Account::Chart < ApplicationComponent
   end
 
   def holdings_value_money
-    account.balance_money - account.cash_balance_money
+    account.live_balance_money - account.cash_balance_money
   end
 
   # Money value shown as the main indicator for the selected chart view.
   def view_balance_money
     case view
     when "balance"
-      account.balance_money
+      account.live_balance_money
     when "holdings_balance"
       holdings_value_money
     when "cash_balance"
@@ -176,7 +176,7 @@ class UI::Account::Chart < ApplicationComponent
     return nil unless foreign_currency?
 
     begin
-      base_money = view == "gains" ? gains_money : account.balance_money
+      base_money = view == "gains" ? gains_money : account.live_balance_money
       base_money.exchange_to(account.family.currency)
     rescue Money::ConversionError
       nil

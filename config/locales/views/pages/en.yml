@@ -141,6 +141,7 @@ en:
         title: "Investments"
         total_return: "Total Return"
         today: Today
+        live_prices_as_of: "Live prices as of %{time} (Tiingo; Plaid replaces them at its next update)"
         day_change_percent: Day %
         day_change_amount: Day $
         holding: "Holding"

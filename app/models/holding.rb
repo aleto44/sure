@@ -68,6 +68,25 @@ class Holding < ApplicationRecord
     @trend ||= calculate_trend
   end
 
+  attr_reader :live_quote
+
+  # Shows a newer live quote in place of the provider's price, in memory only
+  # (LiveQuote::Overlay). The record becomes read-only, so the quote can never
+  # be saved over the provider's data.
+  def apply_live_quote(quote)
+    @provider_amount = amount
+    @live_quote = quote
+    @trend = nil
+    self.price = quote.price
+    self.amount = qty * quote.price
+    self.date = quote.trading_date
+    readonly!
+  end
+
+  def live_quote_adjustment
+    live_quote ? amount - @provider_amount : 0
+  end
+
   # Day change based on previous holding snapshot (same account/security/currency)
   # Returns a Trend struct similar to other trend usages or nil if no prior snapshot.
   def day_change

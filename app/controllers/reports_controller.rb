@@ -534,10 +534,8 @@ class ReportsController < ApplicationController
 
     def build_gains_by_tax_treatment(investment_statement)
       currency = Current.family.currency
-      # Eager-load account and accountable to avoid N+1 when accessing tax_treatment
+      # InvestmentStatement eager-loads account and accountable, so tax_treatment is no N+1
       current_holdings = investment_statement.current_holdings
-        .includes(account: :accountable)
-        .to_a
 
       # Group holdings by tax treatment (from account)
       holdings_by_treatment = current_holdings.group_by { |h| h.account.tax_treatment || :taxable }

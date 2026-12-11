@@ -98,12 +98,13 @@ class BalanceSheet::AccountTotals
       end
     end
 
-    # Converts an account's balance to the family's currency using pre-fetched exchange rates.
+    # Converts an account's balance, with any newer live quotes, to the family's currency using pre-fetched exchange rates.
     # @return [BigDecimal] balance in the family's currency
     def converted_balance_for(account)
-      return account.balance if account.currency == family.currency
+      balance = account.live_balance_money.amount
+      return balance if account.currency == family.currency
 
       rate = exchange_rates[account.currency]
-      account.balance * rate
+      balance * rate
     end
 end
