@@ -888,6 +888,26 @@ end
     assert_equal 20, css_select("turbo-frame[id^='entry_']").count
   end
 
+  # A dashboard drill-down (e.g. one category) is remembered for the transactions
+  # page, but the nav's Transactions link opens the full list with the user's page size.
+  test "nav transactions link opens unfiltered while keeping the page size" do
+    get transactions_url(per_page: 20, q: { categories: [ "Food & Drink" ] })
+    assert_response :success
+    assert_select "form[action*='param_key=categories']"
+
+    get root_url
+    nav_href = css_select("a[href^='#{transactions_path}']").map { |a| a["href"] }.find { |h| h.include?("clear_filters") }
+    assert_equal transactions_path(clear_filters: true), nav_href
+
+    get nav_href
+    assert_response :success
+    assert_select "select[name='per_page'] option[value='20'][selected]"
+    assert_select "form[action*='param_key=categories']", count: 0
+
+    get transactions_url
+    assert_redirected_to transactions_url(page: 1, per_page: 20)
+  end
+
   test "pagination does not duplicate or skip transactions with same date and timestamp" do
     family = families(:empty)
     user = users(:empty)
