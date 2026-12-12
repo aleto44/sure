@@ -135,7 +135,7 @@ Rails.application.configure do
   # Fork: upstream used request.session.id, which is blank on a request that has no Rails session yet (a first
   # visit, or after the session cookie expired), giving "nonce-" and blocking every inline script, the importmap
   # included. A random value kept in the session is stable across Turbo visits, like the session id was.
-  config.content_security_policy_nonce_generator = ->(request) { request.session[:csp_nonce] ||= SecureRandom.base64(16) }
+  config.content_security_policy_nonce_generator = ->(request) { request.session[:csp_nonce] ||= SecureRandom.hex(16) }
   config.content_security_policy_nonce_directives = %w[script-src]
 
   # CSP_REPORT_ONLY=true sends the same policy as
