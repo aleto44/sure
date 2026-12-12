@@ -23,12 +23,6 @@ import {
 // the balance, so amounts would be a sliver along the axis. The interest part
 // is hatched as well as tinted, for the same reason the lines are dashed.
 //
-// Under the scheduled line, the area down to zero is split by each repayment's
-// interest and principal SHARE: principal from the bottom, interest above it up
-// to the line. Shares, not amounts: a repayment is a fraction of a percent of
-// the balance, so amounts would be a sliver along the axis. The interest part
-// is hatched as well as tinted, for the same reason the lines are dashed.
-//
 // Series are distinguished by DASH PATTERN as well as colour. Hue alone fails
 // in greyscale and under deuteranopia, and red/green would be the worst
 // possible pair to rely on. Solid-versus-dashed also keeps "recorded fact"
