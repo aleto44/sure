@@ -43,6 +43,25 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     assert_equal [ sale.id, purchase.id ], cache.get_trades(date: 1.day.ago.to_date).map(&:id)
   end
 
+  test "fork: a short gap between stored closes carries the last close, ahead of a stale saved row" do
+    Security::Price.destroy_all
+    create_trade(@security, account: @account, qty: 1, date: 30.days.ago.to_date, price: 100)
+    friday = 20.days.ago.to_date
+    Security::Price.create!(security: @security, date: friday, price: 380)
+    Security::Price.create!(security: @security, date: friday + 3, price: 376)
+    # A calculated row an earlier sync saved for the Saturday at an old trade's price
+    @account.holdings.create!(security: @security, date: friday + 1, qty: 1, price: 190, amount: 190, currency: "USD")
+    create_trade(@security, account: @account, qty: 1, date: friday + 2, price: 377)
+    # A long gap is missing data, not a closed market
+    Security::Price.create!(security: @security, date: friday - 10, price: 300)
+
+    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
+
+    assert_equal 380, cache.get_price(@security.id, friday + 1).price, "the weekend day carries Friday's close"
+    assert_equal 377, cache.get_price(@security.id, friday + 2).price, "a day with a trade keeps the trade's price"
+    assert_nil cache.get_price(@security.id, friday - 5), "a gap of more than #{Holding::PortfolioCache::MAX_CARRIED_GAP_DAYS} days isn't filled"
+  end
+
   test "gets price from DB if available" do
     db_price = 210
 
@@ -493,7 +512,9 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     cache = Holding::PortfolioCache.new(@account, use_holdings: true)
 
     assert_equal 90, cache.get_price(@security.id, 4.days.ago.to_date).price
-    assert_nil cache.get_price(@security.id, 2.days.ago.to_date), "the earlier sync's 80 gives way, so the 90 carries forward"
+    # Fork: the 90 is carried as a stored price (Holding::PortfolioCache#weekend_carried_prices)
+    assert_equal 90, cache.get_price(@security.id, 2.days.ago.to_date)&.price, "the earlier sync's 80 gives way, so the 90 carries forward"
+    assert_equal 80, cache.get_price(@security.id, 1.day.ago.to_date)&.price, "the provider's own price for its day stands"
   end
 
   test "a provider row with no units is not a price" do

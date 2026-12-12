@@ -196,6 +196,8 @@ class Holding::PortfolioCache
             source: "db"
           )
         end
+        provider_dates = (use_holdings ? (holdings_by_security_id[security.id] || []) : []).select(&:account_provider_id).map(&:date).to_set
+        db_prices += weekend_carried_prices(security, db_prices, trades_by_security_id[security.id] || [], provider_dates)
 
         # Medium priority prices from trades
         # Exclude income entries (interest/dividend) — they are non-trading
@@ -349,6 +351,42 @@ class Holding::PortfolioCache
         end
         price ||= Security::Price.new(security: cached[:security], price: holding.price, currency: holding.currency, date: holding.date)
         cached[:prices_by_date_and_source][key] = PriceWithPriority.new(price: price, priority: 3, source: "holding")
+      end
+    end
+
+    # Fork: a short gap between two stored closes (a weekend, a market holiday) carries the last close
+    # forward, as a stored price. Without it the day fell back to the calculated row an earlier sync saved,
+    # and one bad row (a weekend once priced at an old trade's price, half the market) was read back on
+    # every sync since. A trade or a split in the gap ends the carry there (Alex: his trades are what
+    # happened); longer gaps, which are missing data rather than a closed market, are left alone.
+    MAX_CARRIED_GAP_DAYS = 4
+
+    def weekend_carried_prices(security, db_prices, trades, provider_dates)
+      return [] if db_prices.empty?
+
+      traded = trades.map(&:date).to_set
+      split_dates = Security::Split.where(security_id: security.id).pluck(:ex_date).to_set
+      closes = db_prices.map(&:price).sort_by(&:date)
+      ends = closes.each_cons(2).map { |a, b| [ a, b.date ] } + [ [ closes.last, Date.current + 1 ] ]
+
+      ends.flat_map do |close, next_date|
+        last = [ next_date - 1, close.date + MAX_CARRIED_GAP_DAYS ].min
+        next [] if next_date - close.date - 1 > MAX_CARRIED_GAP_DAYS && next_date <= Date.current
+
+        # Up to the first trade or split after the close: from there the trade's price, or the logic for
+        # a movement at no price, or the split's ratio takes over.
+        stop = ((close.date + 1)..last).find { |date| traded.include?(date) || split_dates.include?(date) }
+        last = stop - 1 if stop
+
+        ((close.date + 1)..last).filter_map do |date|
+          next if provider_dates.include?(date) # the broker's own price for the day
+
+          PriceWithPriority.new(
+            price: Security::Price.new(security: security, price: close.price, currency: close.currency, date: date),
+            priority: 1,
+            source: "db"
+          )
+        end
       end
     end
 
