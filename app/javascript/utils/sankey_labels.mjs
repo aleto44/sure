@@ -38,8 +38,9 @@ export function hiddenSankeyLabels(nodes, { height, minSpacing, labelBoxes }) {
       !box ||
       !(
         bars.some((bar) => bar.node !== node && overlaps(box, bar)) ||
-        // Same-column spacing is the rule above's job.
-        keptBoxes.some((kept) => kept.column !== column && overlaps(box, kept.box))
+        // Fork: same column too. The spacing rule above allows 0.7 of a two-line
+        // label's height in large graphs, which drew labels over each other.
+        keptBoxes.some((kept) => overlaps(box, kept.box))
       );
 
     if (spaced && clear) {

@@ -173,3 +173,19 @@ test("a label rejected for crossing a bar doesn't keep its smaller neighbour hid
   assert.equal(hidden.has(1), false, "takes the place it was crowded out of");
   assert.equal(hidden.has(2), false);
 });
+
+test("fork: in a large graph, two-line labels in one column never overlap", () => {
+  // Shopping and Travel on a phone: 640px tall, so the spacing rule only asks
+  // for ~20px, less than a two-line label.
+  const nodes = column([
+    [3471.62, 80, 100],
+    [4016.79, 104, 126],
+  ]);
+  const labelBoxes = new Map([
+    [0, { x: 40, y: 74, width: 55, height: 32 }],
+    [1, { x: 40, y: 99, width: 55, height: 32 }],
+  ]);
+  const hidden = hiddenSankeyLabels(nodes, { height: 640, minSpacing: SPACING, labelBoxes });
+  assert.equal(hidden.has(1), false, "the larger category keeps its label");
+  assert.equal(hidden.has(0), true, "the smaller one's would overlap it");
+});
