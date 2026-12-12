@@ -59,6 +59,7 @@ export default class extends Controller {
       () => this.#draw(),
       {
         layoutChanges: (from, to) =>
+          !this.autoHeightValue &&
           from.width < minWidth !== to.width < minWidth,
         // The extent's margin keeps its width, so the outer bars and their
         // labels stay put at the edges.
@@ -220,10 +221,15 @@ export default class extends Controller {
   // Decided on every draw from the width the chart is laid out at, so
   // rotating a phone redraws with or without the subcategory column as the
   // width allows.
+  //
+  // Fork: the dashboard's chart (auto-height) always keeps the subcategories
+  // (Paycheck and Dividends under income, Rent under Home): it grows tall
+  // enough for their labels, and on a phone they were the point of the chart.
   #visibleData(width) {
     const data = this.#drillableData();
 
-    return width < this.constructor.SUBCATEGORY_MIN_WIDTH
+    return !this.autoHeightValue &&
+      width < this.constructor.SUBCATEGORY_MIN_WIDTH
       ? withoutSankeySubcategories(data)
       : data;
   }
