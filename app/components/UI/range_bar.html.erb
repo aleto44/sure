@@ -7,7 +7,7 @@
 
     <%# The row scrolls sideways on narrow screens rather than wrapping into
         two ragged lines; -mx/px keep the first and last segment off the edge. %>
-    <div class="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div class="-mx-3 px-3 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <%= render DS::SegmentedControl.new(aria_label: t("UI.range_bar.aria_label"), class: "min-w-max") do |control| %>
         <% presets.each do |key, label| %>
           <% control.with_segment(label,

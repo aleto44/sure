@@ -350,6 +350,27 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert sankey_data.fetch("nodes").any? { |node| node.fetch("id").start_with?("expense_") }
   end
 
+  test "dashboard sankey sends income subcategories straight to cash flow, without their parent" do
+    income = @family.categories.create!(name: "Earnings", color: "#33FF57")
+    salary = @family.categories.create!(name: "Salary", parent: income, color: "#33FF57")
+    interest = @family.categories.create!(name: "Interest", parent: income, color: "#33FF57")
+    create_transaction(account: @family.accounts.first, name: "Payday", amount: -1000, category: salary)
+    create_transaction(account: @family.accounts.first, name: "Bank interest", amount: -20, category: interest)
+    create_transaction(account: @family.accounts.first, name: "Odd job", amount: -5, category: income)
+
+    get root_path
+    assert_response :ok
+
+    data = JSON.parse(css_select("[data-controller='sankey-chart']").first["data-sankey-chart-data-value"])
+    nodes = data.fetch("nodes")
+    flows_to_cash_flow = data.fetch("links").select { |link| nodes[link.fetch("target")].fetch("id") == "cash_flow_node" }
+      .to_h { |link| [ nodes[link.fetch("source")].fetch("name"), link.fetch("value") ] }
+
+    assert_equal 1000.0, flows_to_cash_flow.fetch("Salary")
+    assert_equal 20.0, flows_to_cash_flow.fetch("Interest")
+    assert_equal 5.0, flows_to_cash_flow.fetch("Earnings"), "only what's filed on the parent itself"
+  end
+
   test "dashboard sankey shows investment contributions as invested when they are not spending" do
     @family.update!(investment_contributions_as_spending: false)
     category = @family.categories.create!(name: "Shopping", color: "#FF5733")

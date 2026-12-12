@@ -524,7 +524,25 @@ class PagesController < ApplicationController
         # directly (they appear as independent nodes on the opposite side).
         opposite_subs = all_subs.select { |s| s[:net_direction] != matching_direction }
 
-        if same_side_subs.any?
+        if same_side_subs.any? && flow_direction == :inbound
+          # Fork: income subcategories (Paycheck, Dividends) flow straight into Cash Flow. A parent column
+          # in between (Personal Income) only repeated their total, as one more unlabeled bar on a phone.
+          # Income filed on the parent itself, not a subcategory, keeps a node of the parent's name.
+          same_side_subs.each do |sub|
+            sub_val = sub[:total].to_f.round(2)
+            sub_pct = total.zero? ? 0 : (sub_val / total * 100).round(1)
+            sub_color = sub[:category].color.presence || color
+            sub_idx = add_node.call("#{prefix}_sub_#{sub[:category].id}", sub[:category].name, sub_val, sub_pct, sub_color, sub[:category].filter_value)
+            links << { source: sub_idx, target: cash_flow_idx, value: sub_val, color: sub_color, percentage: sub_pct }
+          end
+
+          remainder = (val - same_side_subs.sum { |sub| sub[:total].to_f.round(2) }).round(2)
+          if remainder.positive?
+            remainder_pct = total.zero? ? 0 : (remainder / total * 100).round(1)
+            idx = add_node.call(node_key, ct.category.name, remainder, remainder_pct, color, ct.category.filter_value)
+            links << { source: idx, target: cash_flow_idx, value: remainder, color: color, percentage: remainder_pct }
+          end
+        elsif same_side_subs.any?
           parent_idx = add_node.call(node_key, ct.category.name, val, percentage, color, ct.category.filter_value)
 
           if flow_direction == :inbound
