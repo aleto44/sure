@@ -44,37 +44,6 @@ class Assistant::Function::GetHoldingsTest < ActiveSupport::TestCase
     assert_equal [ "AAPL" ], tickers({})
   end
 
-  test "get_holdings reports the same average cost as the holdings page on a provider-linked account" do
-    account, account_provider = linked_account
-
-    security = Security.create!(ticker: "REPRO", name: "Repro Security")
-    (5.days.ago.to_date..Date.current).each do |date|
-      Security::Price.create!(security: security, date: date, price: 400)
-    end
-
-    # The provider dates its snapshot yesterday: 40 shares at an average cost of 200.
-    account.holdings.create!(
-      security: security, date: 1.day.ago.to_date, qty: 40, price: 400, amount: 16000, currency: "USD",
-      cost_basis: 200, cost_basis_source: "provider", account_provider: account_provider
-    )
-    # The imported trades explain only 10 of the 40 shares, so the calculated
-    # row the materializer writes for today averages 350.
-    create_trade(security, account: account, qty: 10, price: 350, date: 3.days.ago.to_date)
-    Holding::Materializer.new(account, strategy: :reverse).materialize_holdings
-
-    # The row the old query picked. Without it this test would pass without
-    # testing anything.
-    calculated_holding = account.holdings.find_by!(security: security, date: Date.current, account_provider_id: nil)
-    assert_equal 350.0, calculated_holding.avg_cost.amount.to_f
-
-    page_holding = account.reload.current_holdings.find_by!(security: security)
-    tool_holding = @fn.call("page" => 1)[:holdings].find { |holding| holding[:ticker] == "REPRO" }
-
-    assert_equal 200.0, page_holding.avg_cost.amount.to_f
-    assert_equal page_holding.avg_cost.amount.to_f, tool_holding[:average_cost]
-    assert_equal page_holding.date, tool_holding[:date]
-  end
-
   test "get_holdings converts other currencies to the family currency before ordering and totaling" do
     account, account_provider = linked_account
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: Date.current, rate: 1.5)

@@ -2097,7 +2097,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     Holding.create!(account: taxable, security: only_today, date: Date.current, qty: 1, price: 50, amount: 50, currency: "USD")
 
     @statement.current_holdings.to_a
-    queries = capture_sql_queries { @statement.previous_holdings; @statement.day_change }
+    queries = capture_sql_queries { @statement.previous_holdings }
     holdings_queries = queries.grep(/FROM "?holdings"?\b/)
 
     assert_equal 1, holdings_queries.size, "previous snapshots must come from one query, not one per holding"
@@ -2108,13 +2108,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal 1.day.ago.to_date, previous[current[[ ira.id, aapl.id ]].id].date
     assert_nil previous[current[[ taxable.id, only_today.id ]].id]
 
-    # Same answer as the per-holding lookup, summed in family currency:
-    # today 19 * 120 = 2280 vs yesterday 19 * 110 = 2090.
-    day_change = @statement.day_change
-    assert_equal Money.new(2280, "USD"), day_change.current
-    assert_equal Money.new(2090, "USD"), day_change.previous
-    per_holding = @statement.current_holdings.filter_map { |h| h.day_change }
-    assert_equal per_holding.sum { |t| t.current.amount }, day_change.current.amount
+    # Fork: #day_change is the change since the market close (InvestmentStatement::DayChange), not since
+    # the previous snapshot, so it isn't compared here.
   end
 
   test "holdings_table_rows measures a row's return over the positions whose cost basis is known" do
@@ -2299,9 +2294,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       assert_equal holding.day_change.value, @statement.holding_day_change(holding).value, "#{holding.currency} must match Holding#day_change"
     end
 
-    # 130 + 210 CAD at 0.5 against 100 + 200 CAD at 0.5
-    assert_equal Money.new(235), @statement.day_change.current
-    assert_equal Money.new(200), @statement.day_change.previous
+    # Fork: #day_change is against the market close (InvestmentStatement::DayChange), not checked here.
   end
 
   test "holdings table rows with the same figure keep a fixed order in both directions" do
@@ -2414,7 +2407,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     create_portfolio_trade(account: account, security: security, qty: -3, price: 10, date: 5.days.ago.to_date)
     create_portfolio_trade(account: account, security: security, qty: 5, price: 10, date: 2.days.ago.to_date)
     Holding::Materializer.new(account, strategy: :forward).materialize_holdings
-    assert_equal [ 2 ], @statement.current_holdings.where(security: security).pluck(:qty)
+    assert_equal [ 2 ], @statement.current_holdings.select { |h| h.security_id == security.id }.map(&:qty)
 
     issues = @statement.data_quality_issues.select { |i| i.kind == :negative_position }
 
@@ -2487,6 +2480,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # make a past check look fresh. The same statement asked about today does
   # see the newer price, so the latest dates are not shared across as_of.
   test "data_quality_issues ignores prices dated after as_of" do
+    # Fork: no keyless price fallback, so stale prices are only checked with a provider set up.
+    Security.stubs(:providers).returns([ mock("securities_provider") ])
     account = create_investment_account(balance: 5000)
     as_of = Date.current - 20.days
     masked = Security.create!(ticker: "MASK", name: "Masked")
@@ -2575,6 +2570,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # marks those rows provisional. Freshness is the last real quote, so a run
   # of carried-forward rows does not hide an old one.
   test "data_quality_issues measures freshness from real quotes, not carried-forward ones" do
+    # Fork: no keyless price fallback, so stale prices are only checked with a provider set up.
+    Security.stubs(:providers).returns([ mock("securities_provider") ])
     account = create_investment_account(balance: 5000)
     as_of = Date.current
     carried = Security.create!(ticker: "CARRY", name: "Carried forward")
@@ -2592,6 +2589,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # Carried-forward rows older than the provisional lookback are stored
   # non-provisional, so they need their own mark to stay out of freshness.
   test "data_quality_issues does not count old carried-forward prices as quotes" do
+    # Fork: no keyless price fallback, so stale prices are only checked with a provider set up.
+    Security.stubs(:providers).returns([ mock("securities_provider") ])
     account = create_investment_account(balance: 5000)
     as_of = Date.current - 8.days
     last_quote = Date.current - 15.days
@@ -2635,6 +2634,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # Issues tied on kind and ticker still come out in one order whatever order
   # the holdings arrive in: by security id, then by the holding's account id.
   test "data_quality_issues orders ties by security id, then account id" do
+    # Fork: no keyless price fallback, so stale prices are only checked with a provider set up.
+    Security.stubs(:providers).returns([ mock("securities_provider") ])
     first_account = create_investment_account(balance: 5000)
     second_account = create_investment_account(balance: 5000)
     shared = Security.create!(ticker: "TIE", name: "Tied")

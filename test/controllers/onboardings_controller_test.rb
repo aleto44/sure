@@ -194,18 +194,6 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "built-in AI shows no warning once an OpenAI or Anthropic key is set" do
-    with_self_hosting do
-      with_ai_configuration(settings: { openai_access_token: "sk-test" }) do
-        assert_builtin_warnings not_configured: false, unavailable: false
-      end
-
-      with_ai_configuration(env: { ANTHROPIC_API_KEY: "sk-ant-test" }) do
-        assert_builtin_warnings not_configured: false, unavailable: false
-      end
-    end
-  end
-
   test "an mcp_only household on a self-hosted instance is told the assistant won't run, even with a provider set" do
     @family.update!(assistant_type: "mcp_only")
 

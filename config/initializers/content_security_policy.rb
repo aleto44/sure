@@ -132,7 +132,10 @@ Rails.application.configure do
   # nonces only cover <style> elements, not inline style="..." attributes,
   # so it would give no benefit there and just make it look like inline
   # styles need per-element upkeep they don't.
-  config.content_security_policy_nonce_generator = ->(request) { request.session.id.to_s }
+  # Fork: upstream used request.session.id, which is blank on a request that has no Rails session yet (a first
+  # visit, or after the session cookie expired), giving "nonce-" and blocking every inline script, the importmap
+  # included. A random value kept in the session is stable across Turbo visits, like the session id was.
+  config.content_security_policy_nonce_generator = ->(request) { request.session[:csp_nonce] ||= SecureRandom.base64(16) }
   config.content_security_policy_nonce_directives = %w[script-src]
 
   # CSP_REPORT_ONLY=true sends the same policy as

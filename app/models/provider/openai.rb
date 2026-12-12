@@ -8,4 +8,7 @@ class Provider::Openai
   def self.effective_model = nil
   def self.request_timeout = DEFAULT_REQUEST_TIMEOUT
   def self.native_pdf_completion_limit?(**) = false
+  def self.extra_headers = {}
+  def self.custom_endpoint?(_uri_base) = false
+  def self.hosted_endpoint?(_uri_base) = false
 end

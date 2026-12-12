@@ -219,7 +219,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     get root_path
     assert_response :success
 
-    desktop = css_select("ul li a").map { |link| link["href"] }
+    # Fork: scoped to the nav rail; the fork's dashboard widgets have their own ul/li links.
+    desktop = css_select("nav ul li a").map { |link| link["href"] }
     mobile = css_select("nav[data-viewport-target=bottomNav] a").map { |link| link["href"] }
 
     assert_includes desktop, portfolio_path

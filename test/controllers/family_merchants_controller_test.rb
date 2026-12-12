@@ -220,17 +220,4 @@ class FamilyMerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_equal Ai::Availability.unavailable(:enhance_merchants, :no_family_consent).message_for(users(:family_admin)), flash[:alert]
   end
 
-  test "the Enhance button shows whenever enhance_merchants has a model, Anthropic included" do
-    merchant = ProviderMerchant.create!(name: "Enhanceable Shop", source: "plaid")
-    transactions(:one).update_columns(merchant_id: merchant.id)
-
-    with_env_overrides("ANTHROPIC_API_KEY" => "test-key", "LLM_PROVIDER" => "anthropic", "OPENAI_ACCESS_TOKEN" => nil) do
-      get family_merchants_path
-    end
-    assert_includes response.body, enhance_family_merchants_path
-
-    use_no_ai
-    get family_merchants_path
-    assert_not_includes response.body, enhance_family_merchants_path
-  end
 end

@@ -502,32 +502,6 @@ class Security::ResolverTest < ActiveSupport::TestCase
     end
   end
 
-  test "a security resolved under the keyless fallback switches to Twelve Data once a key is added" do
-    yahoo = mock("yahoo_finance")
-    yahoo.stubs(:class).returns(Provider::YahooFinance)
-    yahoo.stubs(:search_securities).returns(provider_success_response([
-      Provider::SecurityConcept::Security.new(
-        symbol: "ZZYF", name: "Fallback Co", logo_url: nil,
-        exchange_operating_mic: "XNAS", country_code: "US", currency: "USD"
-      )
-    ]))
-    Provider::Registry.stubs(:yahoo_finance).returns(yahoo)
-    Setting.stubs(:enabled_securities_providers).returns([ "twelve_data" ])
-    Setting.stubs(:twelve_data_api_key).returns(nil)
-
-    resolved = with_env_overrides("TWELVE_DATA_API_KEY" => nil) do
-      Security::Resolver.new("ZZYF", exchange_operating_mic: "XNAS", country_code: "US").resolve.tap do |security|
-        assert_equal yahoo, security.price_data_provider
-      end
-    end
-
-    assert_nil resolved.reload.price_provider
-
-    with_env_overrides("TWELVE_DATA_API_KEY" => "test-key") do
-      assert_instance_of Provider::TwelveData, resolved.price_data_provider
-    end
-  end
-
   test "a successful search settles a resolution_pending placeholder in place" do
     placeholder = Security.create!(ticker: "PNDX", offline: true, offline_reason: "resolution_pending")
     stub_listed_search("PNDX")

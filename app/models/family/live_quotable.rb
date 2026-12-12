@@ -5,9 +5,7 @@
 module Family::LiveQuotable
   extend ActiveSupport::Concern
 
-  included do
-    encrypts :live_quotes_tiingo_key if encryption_ready?
-  end
+  # The key is encrypted by Family itself (`encrypts` there, where the encryption backfill's checks look).
 
   def live_quotes_enabled?
     live_quotes_tiingo_key.present?

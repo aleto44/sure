@@ -16,7 +16,7 @@ class Holding::CurrentForInvestmentAccounts
   # isn't rewritten).
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     holdings.id IN (
-      SELECT DISTINCT ON (synced_holdings.account_id, synced_holdings.security_id) synced_holdings.id
+      SELECT DISTINCT ON (synced_holdings.account_id, synced_holdings.security_id, synced_holdings.currency) synced_holdings.id
       FROM holdings synced_holdings
       WHERE synced_holdings.account_provider_id IS NOT NULL
         AND synced_holdings.updated_at >= (
@@ -26,7 +26,7 @@ class Holding::CurrentForInvestmentAccounts
             AND provider_holdings.account_provider_id IS NOT NULL
         )
         AND synced_holdings.account_id IN (:account_ids)
-      ORDER BY synced_holdings.account_id, synced_holdings.security_id, synced_holdings.date DESC
+      ORDER BY synced_holdings.account_id, synced_holdings.security_id, synced_holdings.currency, synced_holdings.date DESC
     ) OR holdings.id IN (
       SELECT DISTINCT ON (latest_holdings.account_id, latest_holdings.security_id) latest_holdings.id
       FROM holdings latest_holdings

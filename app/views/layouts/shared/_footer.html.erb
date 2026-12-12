@@ -2,13 +2,15 @@
 <% terms_link = legal_page_url(:terms) %>
 <footer class="p-6">
   <div class="space-y-2 text-center text-xs text-secondary">
+    <%# Fork: just "© year Money"; the legal links show only when configured (never, on this server). %>
     <p>&copy; <%= Date.current.year %> <%= product_name %></p>
-    <%# The privacy policy and terms are the hosted service's; a self-hosted server has neither. %>
-    <% unless self_hosted? %>
+    <% if privacy_link || terms_link %>
       <div class="flex justify-center items-center gap-2">
-        <%= link_to "Privacy Policy", privacy_path, class: "text-secondary", target: "_blank" %>
-        <span>&bull;</span>
-        <%= link_to "Terms of Service", terms_path, class: "text-secondary", target: "_blank" %>
+        <%= link_to t(".privacy_policy"), privacy_path, class: "text-secondary", target: "_blank" if privacy_link %>
+        <% if privacy_link && terms_link %>
+          <span>&bull;</span>
+        <% end %>
+        <%= link_to t(".terms_of_service"), terms_path, class: "text-secondary", target: "_blank" if terms_link %>
       </div>
     <% end %>
   </div>

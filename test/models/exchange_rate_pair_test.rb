@@ -69,23 +69,6 @@ class ExchangeRatePairTest < ActiveSupport::TestCase
     assert_equal "yahoo_finance", refreshed.provider_name
   end
 
-  test "for_pair resets clamp when the Twelve Data key is removed and Frankfurter takes over" do
-    ExchangeRatePair.delete_all
-    ExchangeRatePair.create!(
-      from_currency: "USD", to_currency: "EUR",
-      first_provider_rate_on: 1.year.ago.to_date, provider_name: "twelve_data"
-    )
-    Setting.stubs(:exchange_rate_provider).returns("twelve_data")
-    Setting.stubs(:twelve_data_api_key).returns(nil)
-
-    with_env_overrides("EXCHANGE_RATE_PROVIDER" => nil, "TWELVE_DATA_API_KEY" => nil) do
-      refreshed = ExchangeRatePair.for_pair(from: "USD", to: "EUR")
-
-      assert_nil refreshed.first_provider_rate_on
-      assert_equal "frankfurter", refreshed.provider_name
-    end
-  end
-
   test "for_pair resets clamp when a Twelve Data key is added" do
     ExchangeRatePair.delete_all
     ExchangeRatePair.create!(

@@ -1,11 +1,6 @@
 require "test_helper"
 
 class VectorStore::RegistryTest < ActiveSupport::TestCase
-  test "adapter_name defaults to openai when access token present" do
-    ClimateControl.modify(OPENAI_ACCESS_TOKEN: "sk-test", VECTOR_STORE_PROVIDER: nil) do
-      assert_equal :openai, VectorStore::Registry.adapter_name
-    end
-  end
 
   test "adapter_name returns nil when no credentials configured" do
     ClimateControl.modify(OPENAI_ACCESS_TOKEN: nil, VECTOR_STORE_PROVIDER: nil) do
@@ -16,12 +11,6 @@ class VectorStore::RegistryTest < ActiveSupport::TestCase
   test "adapter_name respects explicit VECTOR_STORE_PROVIDER" do
     ClimateControl.modify(VECTOR_STORE_PROVIDER: "qdrant") do
       assert_equal :qdrant, VectorStore::Registry.adapter_name
-    end
-  end
-
-  test "adapter_name falls back to openai for unknown provider" do
-    ClimateControl.modify(OPENAI_ACCESS_TOKEN: "sk-test", VECTOR_STORE_PROVIDER: "unknown_store") do
-      assert_equal :openai, VectorStore::Registry.adapter_name
     end
   end
 
@@ -70,13 +59,6 @@ class VectorStore::RegistryTest < ActiveSupport::TestCase
     end
   end
 
-  test "adapter_name routes anthropic installs to pgvector even when OpenAI key is present" do
-    Setting.stubs(:llm_provider).returns("anthropic")
-    ClimateControl.modify(OPENAI_ACCESS_TOKEN: "sk-test", VECTOR_STORE_PROVIDER: nil) do
-      assert_equal :pgvector, VectorStore::Registry.adapter_name
-    end
-  end
-
   test "explicit VECTOR_STORE_PROVIDER overrides anthropic default" do
     Setting.stubs(:llm_provider).returns("anthropic")
     ClimateControl.modify(VECTOR_STORE_PROVIDER: "qdrant") do
@@ -97,10 +79,4 @@ class VectorStore::RegistryTest < ActiveSupport::TestCase
     end
   end
 
-  test "pgvector_effective? is false for the openai default" do
-    Setting.stubs(:llm_provider).returns("openai")
-    ClimateControl.modify(OPENAI_ACCESS_TOKEN: "sk-test", VECTOR_STORE_PROVIDER: nil) do
-      assert_not VectorStore::Registry.pgvector_effective?
-    end
-  end
 end

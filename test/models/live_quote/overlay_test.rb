@@ -8,7 +8,8 @@ class LiveQuote::OverlayTest < ActiveSupport::TestCase
     item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     @provider = AccountProvider.create!(account: @account, provider: item.coinstats_accounts.create!(name: "Brokerage", currency: "USD"))
     @security = Security.create!(ticker: "KO", name: "Coca-Cola")
-    @holding = @account.holdings.create!(security: @security, date: Date.current, qty: 10, price: 100, amount: 1000,
+    # Dated like a quote: New York's trading day (Date.current is UTC here, a day ahead after 7 pm New York).
+    @holding = @account.holdings.create!(security: @security, date: Time.current.in_time_zone("America/New_York").to_date, qty: 10, price: 100, amount: 1000,
                                          currency: "USD", account_provider: @provider)
     @holding.update_columns(updated_at: 1.hour.ago)
   end

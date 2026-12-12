@@ -19,6 +19,9 @@ class Family < ApplicationRecord
   include AiPromptable
   include Encryptable
   include LiveQuotable
+
+  # Fork: the live-quote service's key (Family::LiveQuotable), in the encryption backfill's manifest too.
+  encrypts :live_quotes_tiingo_key if encryption_ready?
   include AiSettings
 
   DATE_FORMATS = [
