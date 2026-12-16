@@ -1,4 +1,7 @@
 class Balance::ReverseCalculator < Balance::BaseCalculator
+  # Weekends and holidays; longer gaps (e.g. yearly statements) keep the backward derivation.
+  MAX_CARRIED_GAP_DAYS = 4
+
   def calculate
     Rails.logger.tagged("Balance::ReverseCalculator") do
       # Since it's a reverse sync, we're starting with the "end of day" balance components and
@@ -15,7 +18,7 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
       # materialized. Reconciliation waypoints below the anchor reset the
       # balance on their own dates; use_opening_anchor_for_date? still keys off
       # the anchor's real date, so the anchor's own treatment is unchanged.
-      account.current_anchor_date.downto(calculation_start_date).map do |date|
+      balances = account.current_anchor_date.downto(calculation_start_date).map do |date|
         flows = flows_for_date(date)
         valuation = sync_cache.get_valuation(date)
         cash_adjustments = 0
@@ -86,10 +89,56 @@ class Balance::ReverseCalculator < Balance::BaseCalculator
 
         output_balance
       end
+
+      carry_investment_cash_across_short_gaps(balances)
     end
   end
 
   private
+    # A provider's total and its holdings are often priced at different times,
+    # so an investment account's "cash" (total minus holdings) absorbs the
+    # difference and moves from one reported day to the next. Derived
+    # backwards, a weekend or holiday would get the next reported day's
+    # difference on top of its own holdings and swing by thousands. Across short
+    # gaps between reported values, carry the earlier day's cash forward
+    # instead, and book the remaining difference as an adjustment on the next
+    # reported day, so each day starts where the previous one ended.
+    def carry_investment_cash_across_short_gaps(balances)
+      return balances unless account.balance_type == :investment
+
+      by_date = balances.index_by(&:date)
+      reported_dates = balances.map(&:date).select { |date| reported_total_date?(date) }.sort
+
+      reported_dates.each_cons(2) do |earlier, later|
+        next if later - earlier - 1 > MAX_CARRIED_GAP_DAYS
+        next if (earlier + 1).upto(later).any? { |date| use_opening_boundary_adjustment_for_date?(date) }
+
+        cash = by_date[earlier].cash_balance
+        (earlier + 1).upto(later - 1) do |date|
+          row = by_date[date]
+          non_cash = row.balance - row.cash_balance
+          row.start_cash_balance = cash
+          row.cash_adjustments = 0
+          cash += cash_flows_total(row)
+          row.cash_balance = cash
+          row.balance = cash + non_cash
+        end
+
+        later_row = by_date[later]
+        later_row.start_cash_balance = cash
+        later_row.cash_adjustments = later_row.cash_balance - cash - cash_flows_total(later_row)
+      end
+
+      balances
+    end
+
+    def reported_total_date?(date)
+      return true if date == account.current_anchor_date
+
+      valuation = sync_cache.get_valuation(date)
+      valuation.present? && valuation.entryable.reconciliation?
+    end
+
 
     # Negative entries amount on an "asset" account means, "account value has increased"
     # Negative entries amount on a "liability" account means, "account debt has decreased"

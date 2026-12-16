@@ -785,6 +785,74 @@ class Balance::ReverseCalculatorTest < ActiveSupport::TestCase
     )
   end
 
+  # Provider totals and holdings are priced at different times, so the implied
+  # cash moves between reported days. Days without a reported total (weekends,
+  # holidays) keep the earlier day's cash instead of borrowing the later day's.
+  test "investment days between reported totals carry the earlier day's cash forward" do
+    account = create_account_with_ledger(
+      account: { type: Investment, balance: 1000, cash_balance: -50, currency: "USD" },
+      entries: [
+        { type: "current_anchor", date: Date.current, balance: 1000 },
+        { type: "reconciliation", date: 4.days.ago, balance: 1500 },
+        { type: "opening_anchor", date: 5.days.ago, balance: 1500 }
+      ],
+      holdings: [
+        { date: Date.current, ticker: "AAPL", qty: 10, price: 105, amount: 1050 },
+        { date: 1.day.ago, ticker: "AAPL", qty: 10, price: 110, amount: 1100 },
+        { date: 2.days.ago, ticker: "AAPL", qty: 10, price: 110, amount: 1100 },
+        { date: 3.days.ago, ticker: "AAPL", qty: 10, price: 100, amount: 1000 },
+        { date: 4.days.ago, ticker: "AAPL", qty: 10, price: 100, amount: 1000 },
+        { date: 5.days.ago, ticker: "AAPL", qty: 10, price: 100, amount: 1000 }
+      ]
+    )
+
+    calculated = Balance::ReverseCalculator.new(account).calculate
+
+    assert_calculated_ledger_balances(
+      calculated_data: calculated,
+      expected_data: [
+        {
+          date: Date.current,
+          legacy_balances: { balance: 1000, cash_balance: -50 },
+          balances: { start: 1600, start_cash: 500, start_non_cash: 1100, end_cash: -50, end_non_cash: 1050, end: 1000 },
+          flows: { market_flows: -50 },
+          adjustments: { cash_adjustments: -550, non_cash_adjustments: 0 }
+        }, # The reported total; the change in implied cash is booked here
+        {
+          date: 1.day.ago,
+          legacy_balances: { balance: 1600, cash_balance: 500 },
+          balances: { start: 1600, start_cash: 500, start_non_cash: 1100, end_cash: 500, end_non_cash: 1100, end: 1600 },
+          flows: { market_flows: 0 },
+          adjustments: 0
+        },
+        {
+          date: 2.days.ago,
+          legacy_balances: { balance: 1600, cash_balance: 500 },
+          balances: { start: 1500, start_cash: 500, start_non_cash: 1000, end_cash: 500, end_non_cash: 1100, end: 1600 },
+          flows: { market_flows: 100 },
+          adjustments: 0
+        },
+        {
+          date: 3.days.ago,
+          legacy_balances: { balance: 1500, cash_balance: 500 },
+          balances: { start: 1500, start_cash: 500, start_non_cash: 1000, end_cash: 500, end_non_cash: 1000, end: 1500 },
+          flows: { market_flows: 0 },
+          adjustments: 0
+        },
+        {
+          date: 4.days.ago,
+          legacy_balances: { balance: 1500, cash_balance: 500 },
+          balances: { end_cash: 500, end_non_cash: 1000, end: 1500 }
+        }, # Reported total
+        {
+          date: 5.days.ago,
+          legacy_balances: { balance: 1500, cash_balance: 500 },
+          balances: { end_cash: 500, end_non_cash: 1000, end: 1500 }
+        } # Opening anchor
+      ]
+    )
+  end
+
   # Regression: a reconciliation waypoint dated EARLIER than the opening anchor
   # must still be materialized. The reverse loop is bounded on
   # min(opening_anchor_date, oldest_entry_date), so it continues past the anchor
