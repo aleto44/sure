@@ -196,8 +196,9 @@ class Holding::PortfolioCache
             source: "db"
           )
         end
-        provider_dates = (use_holdings ? (holdings_by_security_id[security.id] || []) : []).select(&:account_provider_id).map(&:date).to_set
-        db_prices += weekend_carried_prices(security, db_prices, trades_by_security_id[security.id] || [], provider_dates)
+        provider_holdings = (use_holdings ? (holdings_by_security_id[security.id] || []) : []).select(&:account_provider_id)
+        provider_dates = provider_holdings.map(&:date).to_set
+        db_prices += weekend_carried_prices(security, db_prices, trades_by_security_id[security.id] || [], provider_dates, provider_holdings)
 
         # Medium priority prices from trades
         # Exclude income entries (interest/dividend) — they are non-trading
@@ -359,15 +360,30 @@ class Holding::PortfolioCache
     # and one bad row (a weekend once priced at an old trade's price, half the market) was read back on
     # every sync since. A trade or a split in the gap ends the carry there (Alex: his trades are what
     # happened); longer gaps, which are missing data rather than a closed market, are left alone.
+    # Without a price provider the broker's own holdings are the only recent prices, so their
+    # prices count as closes too (a stored close wins a day both have).
     MAX_CARRIED_GAP_DAYS = 4
 
-    def weekend_carried_prices(security, db_prices, trades, provider_dates)
-      return [] if db_prices.empty?
+    def weekend_carried_prices(security, db_prices, trades, provider_dates, provider_holdings = [])
+      stored = db_prices.map(&:price)
+      broker = provider_holdings.select { |h| h.qty.to_d.positive? && h.price.to_d.positive? }.uniq(&:date)
+      # Stored closes outside the account's history aren't loaded, but still outrank the broker's on
+      # their day and end a carry there
+      stored_dates = stored.map(&:date).to_set
+      if broker.any?
+        stored_dates |= Security::Price.where(security_id: security.id, date: broker.map(&:date).min..Date.current).pluck(:date)
+      end
+      broker = broker.reject { |h| stored_dates.include?(h.date) }
+        .map { |h| Security::Price.new(security: security, price: h.price, currency: h.currency, date: h.date) }
+      return [] if stored.empty? && broker.empty?
 
       traded = trades.map(&:date).to_set
       split_dates = Security::Split.where(security_id: security.id).pluck(:ex_date).to_set
-      closes = db_prices.map(&:price).sort_by(&:date)
-      ends = closes.each_cons(2).map { |a, b| [ a, b.date ] } + [ [ closes.last, Date.current + 1 ] ]
+      closes = (stored + broker).sort_by(&:date)
+      boundaries = (closes.map(&:date).to_set | stored_dates).sort
+      ends = closes.map do |close|
+        [ close, boundaries.bsearch { |date| date > close.date } || Date.current + 1 ]
+      end
 
       ends.flat_map do |close, next_date|
         last = [ next_date - 1, close.date + MAX_CARRIED_GAP_DAYS ].min

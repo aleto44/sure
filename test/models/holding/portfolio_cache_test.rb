@@ -62,6 +62,21 @@ class Holding::PortfolioCacheTest < ActiveSupport::TestCase
     assert_nil cache.get_price(@security.id, friday - 5), "a gap of more than #{Holding::PortfolioCache::MAX_CARRIED_GAP_DAYS} days isn't filled"
   end
 
+  test "fork: without stored closes, the broker's own price carries across a short gap" do
+    Security::Price.destroy_all
+    create_trade(@security, account: @account, qty: 1, date: 30.days.ago.to_date, price: 100)
+    friday = 20.days.ago.to_date
+    provider_holding(@security, date: friday, price: 641)
+    provider_holding(@security, date: friday + 3, price: 633)
+    # A calculated row an earlier sync saved for the Saturday at a week-old price
+    @account.holdings.create!(security: @security, date: friday + 1, qty: 1, price: 669, amount: 669, currency: "USD")
+
+    cache = Holding::PortfolioCache.new(@account, use_holdings: true)
+
+    assert_equal 641, cache.get_price(@security.id, friday + 1).price, "the weekend day carries Friday's broker price"
+    assert_equal 633, cache.get_price(@security.id, friday + 3).price, "the broker's own price on its day"
+  end
+
   test "gets price from DB if available" do
     db_price = 210
 
