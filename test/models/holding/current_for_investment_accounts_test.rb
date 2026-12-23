@@ -138,18 +138,115 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ provider_holding.id ], described_query.pluck(:id)
   end
 
+  test "a sold position drops out once it was last written over 36 hours before the latest sync" do
+    provider = link_provider(@account)
+    synced_at = Time.current.change(usec: 0)
+
+    reported = create_holding("AAPL", date: Date.current, account_provider: provider)
+    at_cutoff = create_holding("MSFT", date: 2.days.ago.to_date, account_provider: provider)
+    past_cutoff = create_holding("SOLD", date: 2.days.ago.to_date, account_provider: provider)
+    reported.update_columns(updated_at: synced_at)
+    at_cutoff.update_columns(updated_at: synced_at - 36.hours)
+    past_cutoff.update_columns(updated_at: synced_at - 36.hours - 1.second)
+
+    assert_equal [ reported.id, at_cutoff.id ].sort, described_query.pluck(:id).sort
+  end
+
+  test "a provider security's newest snapshot goes by its date, not by when it was written" do
+    provider = link_provider(@account)
+    security = Security.create!(ticker: "KO", name: "Coca-Cola")
+    older = create_holding_for_security(security, date: 1.day.ago.to_date, account_provider: provider)
+    newest = create_holding_for_security(security, date: Date.current, account_provider: provider)
+    newest.update_columns(updated_at: older.updated_at - 1.hour)
+
+    assert_equal [ newest.id ], described_query.pluck(:id)
+  end
+
+  test "omits a provider security whose newest snapshot has zero quantity" do
+    provider = link_provider(@account)
+    security = Security.create!(ticker: "KO", name: "Coca-Cola")
+    create_holding_for_security(security, date: 1.day.ago.to_date, qty: 5, account_provider: provider)
+    create_holding_for_security(security, date: Date.current, qty: 0, account_provider: provider)
+
+    assert_empty described_query.pluck(:id)
+  end
+
+  test "a provider security held in two currencies keeps the newest snapshot of each" do
+    provider = link_provider(@account)
+    security = Security.create!(ticker: "KO", name: "Coca-Cola")
+    create_holding_for_security(security, date: 2.days.ago.to_date, currency: "USD", account_provider: provider)
+    usd = create_holding_for_security(security, date: 1.day.ago.to_date, currency: "USD", account_provider: provider)
+    create_holding_for_security(security, date: 1.day.ago.to_date, currency: "EUR", account_provider: provider)
+    eur = create_holding_for_security(security, date: Date.current, currency: "EUR", account_provider: provider)
+
+    assert_equal [ usd.id, eur.id ].sort, described_query.pluck(:id).sort
+  end
+
+  test "an account whose provider stopped syncing keeps its last import, not calculated rows" do
+    provider = link_provider(@account)
+    last_import = create_holding("AAPL", date: 30.days.ago.to_date, account_provider: provider)
+    last_import.update_columns(updated_at: 30.days.ago)
+    create_holding_for_security(last_import.security, date: Date.current)
+    create_holding("MSFT", date: Date.current)
+
+    assert_equal [ last_import.id ], described_query.pluck(:id)
+  end
+
+  test "manual accounts sharing a security each keep their own latest row in their own currency" do
+    euro_account = create_manual_account(currency: "EUR")
+    security = Security.create!(ticker: "AAPL", name: "Apple")
+
+    # Both currencies on the same day: only the account's own counts.
+    usd = create_holding_for_security(security, date: Date.current, currency: "USD")
+    create_holding_for_security(security, date: Date.current, currency: "EUR")
+    create_holding_for_security(security, date: 3.days.ago.to_date, currency: "EUR", account: euro_account)
+    eur = create_holding_for_security(security, date: 2.days.ago.to_date, currency: "EUR", account: euro_account)
+    create_holding_for_security(security, date: Date.current, currency: "USD", account: euro_account)
+
+    assert_equal [ usd.id, eur.id ].sort, described_query([ @account.id, euro_account.id ]).pluck(:id).sort
+  end
+
+  test "keeps each manual security's latest row even when their dates differ" do
+    recent = create_holding("AAPL", date: Date.current)
+    long_ago = create_holding("MSFT", date: 400.days.ago.to_date)
+
+    assert_equal [ recent.id, long_ago.id ].sort, described_query.pluck(:id).sort
+  end
+
+  test "covers only the requested accounts" do
+    linked_account = create_manual_account
+    linked = create_holding_for_security(
+      Security.create!(ticker: "AAPL", name: "Apple"),
+      date: Date.current, account: linked_account, account_provider: link_provider(linked_account)
+    )
+    manual = create_holding("MSFT", date: Date.current)
+
+    assert_equal [ manual.id ], described_query([ @account.id ]).pluck(:id)
+    assert_equal [ linked.id ], described_query([ linked_account.id ]).pluck(:id)
+    assert_empty described_query([]).pluck(:id)
+  end
+
   private
     # Defaults to the setup account.
     def described_query(account_ids = [ @account.id ])
       Holding::CurrentForInvestmentAccounts.new(account_ids).relation
     end
 
-    # A USD investment account with no provider link.
-    def create_manual_account
+    # Links the account to a provider of its own.
+    def link_provider(account)
+      item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      AccountProvider.create!(
+        account: account,
+        provider: item.coinstats_accounts.create!(name: "Brokerage", currency: account.currency)
+      )
+    end
+
+    # An investment account with no provider link.
+    def create_manual_account(currency: "USD")
       @family.accounts.create!(
         name: "Manual investment",
         balance: 1000,
-        currency: "USD",
+        currency: currency,
         accountable: Investment.new
       )
     end
